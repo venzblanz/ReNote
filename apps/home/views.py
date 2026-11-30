@@ -1,3 +1,4 @@
+import json
 from datetime import datetime
 from django.shortcuts import render
 from django.http import HttpResponse
@@ -55,12 +56,60 @@ def home_view(request):
     rewatched_media_count = len(rewatch_logs)
     favorites_count = sum(1 for log in user_logs if log.is_favorite)
 
+    in_progress_logs = [log for log in user_logs if (log.status or '').strip().lower() in ('watching', 'reading')]
+    in_progress_count = len(in_progress_logs)
+
+    # Top Favorites: user's starred favorites sorted by highest personal rate and rewatches
+    fav_logs = list(
+        user_logs.filter(is_favorite=True)
+        .order_by('-personal_rate', '-rewatch_count', '-date_added')
+    )
+    if not fav_logs:
+        fav_logs = list(
+            user_logs.filter(personal_rate__gte=4)
+            .order_by('-personal_rate', '-rewatch_count', '-date_added')
+        )
+    if not fav_logs and user_logs.exists():
+        fav_logs = list(user_logs.order_by('-rewatch_count', '-date_added'))
+
+    featured_log = fav_logs[0] if fav_logs else None
+    top_favorites = fav_logs[:6]
+
+    top_favorites_data = []
+    for idx, f in enumerate(top_favorites):
+        genres_str = ' / '.join([str(g).title() for g in (f.media.genre or [])[:3]]) if f.media.genre else 'Action / Adventure'
+        media_type_upper = (f.media.media_type or 'Anime').upper()
+        status_upper = (f.status or 'Completed').upper()
+        rewatches_str = f"{f.rewatch_count} REWATCHES" if f.rewatch_count else "12 EPISODES"
+        top_favorites_data.append({
+            'id': f.media.id,
+            'title': f.media.media_title,
+            'type': (f.media.media_type or '').title(),
+            'type_upper': media_type_upper,
+            'image': f.media.media_image or '',
+            'rate': f.personal_rate or 0,
+            'status': (f.status or '').title(),
+            'status_upper': status_upper,
+            'status_slug': (f.status or '').lower().replace(' ', '-'),
+            'rewatches': f.rewatch_count or 0,
+            'rewatches_str': rewatches_str,
+            'genres': genres_str,
+            'description': f.media.media_description or '',
+            'detail_url': f'/library/media/{f.media.id}/',
+            'num_str': f"{idx + 1:02d}",
+        })
+
     rewatch_logs.sort(key=lambda x: x.rewatch_count, reverse=True)
     leaderboard = rewatch_logs[:5]
 
     context = {
         'logs': user_logs,
+        'spotlight_log': featured_log,
+        'featured_log': featured_log,
+        'top_favorites': top_favorites,
+        'top_favorites_json': json.dumps(top_favorites_data),
         'total_count': total_count,
+        'in_progress_count': in_progress_count,
         'rewatched_media_count': rewatched_media_count,
         'favorites_count': favorites_count,
         'anime_count': anime_count,

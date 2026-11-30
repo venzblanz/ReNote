@@ -2,13 +2,21 @@
 .folders-page-wrapper,
 .folder-detail-page-wrapper {
   min-height: 100vh;
-  background: #09090D;
+  background: transparent;
 }
 
 .folders-shell {
-  max-width: 1120px;
-  margin: 0 auto;
-  padding: clamp(14px, 2.5vw, 32px) var(--gutter) clamp(40px, 6vw, 80px);
+  max-width: 1440px !important;
+  width: 100% !important;
+  margin: 0 auto !important;
+  padding: calc(64px + 24px) var(--gutter, 28px) 80px !important;
+  box-sizing: border-box !important;
+}
+
+@media (max-width: 768px) {
+  .folders-shell {
+    padding: calc(58px + 16px) 14px 80px !important;
+  }
 }
 
 /* =============================================================================
@@ -195,9 +203,9 @@
 }
 
 .folder-card:hover .folder-card-preview {
-  transform: translateY(-3px) scale(1.01);
-  border-color: rgba(168, 85, 247, 0.5);
-  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.6), 0 0 20px rgba(139, 92, 246, 0.2);
+  transform: translateY(-4px) scale(1.02);
+  border-color: rgba(192, 132, 252, 0.65);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.65), 0 0 24px rgba(168, 85, 247, 0.35);
 }
 
 .folder-card:active .folder-card-preview {
@@ -369,11 +377,12 @@
   height: 60px;
   border-radius: 50%;
   background: rgba(168, 85, 247, 0.12);
-  border: 1px solid rgba(168, 85, 247, 0.3);
+  border: 1px solid rgba(168, 85, 247, 0.35);
   display: grid;
   place-items: center;
   color: #C084FC;
   margin-bottom: 16px;
+  animation: float-gentle 3.6s ease-in-out infinite, glow-breathe 3.6s ease-in-out infinite;
 }
 
 .empty-state-title {
@@ -1065,150 +1074,12 @@
 }
 
 /* =============================================================================
-   Folder Items Grid & Cards
+   Folder Items Grid & Cards (Standardized with ReNote Media Card Component)
    ============================================================================= */
 .folder-items-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
   gap: 16px;
-}
-
-.folder-item-card {
-  position: relative;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  border-radius: 14px;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
-}
-
-.folder-item-card:hover {
-  transform: translateY(-3px);
-  border-color: rgba(168, 85, 247, 0.45);
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.5), 0 0 16px rgba(139, 92, 246, 0.15);
-}
-
-.folder-item-card .card-cover-link {
-  display: block;
-  width: 100%;
-  aspect-ratio: 2 / 3;
-  overflow: hidden;
-  position: relative;
-  background: #141120;
-}
-
-.folder-item-card .card-cover-link img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  transition: transform 0.3s ease;
-}
-
-.folder-item-card:hover .card-cover-link img {
-  transform: scale(1.04);
-}
-
-.folder-item-card .type-badge {
-  position: absolute;
-  top: 8px;
-  left: 8px;
-  z-index: 2;
-  font-size: 0.65rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: #fff;
-  background: rgba(0, 0, 0, 0.65);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
-  padding: 2px 7px;
-  border-radius: 6px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-}
-
-.folder-item-card .card-body {
-  padding: 10px 10px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  flex: 1;
-}
-
-.folder-item-card .card-title {
-  font-family: var(--font-display);
-  font-size: 0.875rem;
-  font-weight: 700;
-  line-height: 1.25;
-  margin: 0;
-  color: #fff;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.folder-item-card .card-title-link {
-  color: inherit;
-  text-decoration: none;
-  transition: color 0.18s ease;
-}
-
-.folder-item-card .card-title-link:hover {
-  color: #C084FC;
-}
-
-.folder-item-card .status-pill {
-  display: inline-block;
-  align-self: flex-start;
-  font-size: 0.6875rem;
-  font-weight: 600;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  color: var(--dim, #a1a1aa);
-}
-
-.folder-item-card .status-completed {
-  background: rgba(34, 197, 94, 0.12);
-  border-color: rgba(34, 197, 94, 0.3);
-  color: #4ade80;
-}
-
-.folder-item-card .status-watching {
-  background: rgba(168, 85, 247, 0.15);
-  border-color: rgba(168, 85, 247, 0.35);
-  color: #D8B4FE;
-}
-
-.folder-item-card .status-plan-to-watch {
-  background: rgba(59, 130, 246, 0.12);
-  border-color: rgba(59, 130, 246, 0.3);
-  color: #93c5fd;
-}
-
-.folder-item-card .card-meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  font-size: 0.72rem;
-  color: var(--faint, rgba(255, 255, 255, 0.45));
-  margin-top: auto;
-  padding-top: 4px;
-}
-
-.folder-item-card .card-meta .stars {
-  color: #fbbf24;
-  font-weight: 600;
-}
-
-.folder-item-card .card-meta .stars.unrated {
-  color: var(--faint, rgba(255, 255, 255, 0.35));
-  font-weight: 400;
 }
 
 /* =============================================================================
@@ -1419,7 +1290,7 @@
 }
 
 .available-rate-tag {
-  color: #fbbf24;
+  color: #C084FC;
   font-weight: 600;
 }
 

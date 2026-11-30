@@ -16,8 +16,9 @@
   transition: border-color var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease);
 }
 .search-bar:focus-within {
-  border-color: var(--accent-border);
-  box-shadow: 0 16px 44px rgba(0, 0, 0, 0.5), 0 0 24px var(--accent-glow-sm);
+  border-color: rgba(168, 85, 247, 0.75);
+  box-shadow: 0 0 0 3px rgba(168, 85, 247, 0.22), 0 18px 48px rgba(0, 0, 0, 0.6), 0 0 32px rgba(139, 92, 246, 0.3);
+  transform: translateY(-2px);
 }
 
 .search-bar .media-type-select,
@@ -213,9 +214,9 @@
   border-radius: 6px;
   font-size: 0.72rem;
   font-weight: 600;
-  background: rgba(251, 191, 36, 0.12);
-  color: #FCD34D;
-  border: 1px solid rgba(251, 191, 36, 0.25);
+  background: rgba(168, 85, 247, 0.14);
+  color: #C084FC;
+  border: 1px solid rgba(168, 85, 247, 0.3);
 }
 
 .card-desc {
@@ -294,17 +295,17 @@
   width: 100%;
   aspect-ratio: 2 / 3;
   border-radius: var(--r-2);
-  background: linear-gradient(90deg, var(--s2) 25%, var(--s3) 50%, var(--s2) 75%);
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.04) 25%, rgba(168, 85, 247, 0.14) 50%, rgba(255, 255, 255, 0.04) 75%);
   background-size: 200% 100%;
-  animation: shimmer 1.5s infinite;
+  animation: shimmer 1.6s infinite ease-in-out;
 }
 .skeleton-line {
   height: 12px;
   border-radius: 6px;
   margin-bottom: 8px;
-  background: linear-gradient(90deg, var(--s2) 25%, var(--s3) 50%, var(--s2) 75%);
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.04) 25%, rgba(168, 85, 247, 0.14) 50%, rgba(255, 255, 255, 0.04) 75%);
   background-size: 200% 100%;
-  animation: shimmer 1.5s infinite;
+  animation: shimmer 1.6s infinite ease-in-out;
 }
 .skeleton-line.line-title { width: 75%; height: 16px; margin-bottom: 12px; }
 .skeleton-line.line-meta { width: 35%; margin-bottom: 14px; }

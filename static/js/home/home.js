@@ -2,7 +2,6 @@ document.addEventListener("DOMContentLoaded", () => {
   // Interactive Chooser Modal & Bottom Sheet
   const pickerModal = document.getElementById("pickerModal");
   const navRandomBtn = document.getElementById("navRandomBtn");
-  const heroPickBtn = document.getElementById("heroPickBtn");
   const closePickerBtn = document.getElementById("closePickerBtn");
   const spinPickBtn = document.getElementById("spinPickBtn");
   const modalPickResult = document.getElementById("modalPickResult");
@@ -46,7 +45,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
   if (navRandomBtn) navRandomBtn.addEventListener("click", (e) => { e.preventDefault(); openModal(); });
   if (mobileDockPickerBtn) mobileDockPickerBtn.addEventListener("click", (e) => { e.preventDefault(); openModal(); });
-  if (heroPickBtn) heroPickBtn.addEventListener("click", openModal);
   if (closePickerBtn) closePickerBtn.addEventListener("click", closeModal);
 
   if (pickerModal) {
@@ -136,6 +134,10 @@ document.addEventListener("DOMContentLoaded", () => {
       }
 
       modalPickResult.classList.add("is-spinning");
+      if (spinPickBtn) {
+        spinPickBtn.classList.add("is-rolling");
+        spinPickBtn.disabled = true;
+      }
       const chosen = pool[Math.floor(Math.random() * pool.length)];
       let ticks = 0;
 
@@ -146,6 +148,10 @@ document.addEventListener("DOMContentLoaded", () => {
         if (ticks > 8) {
           clearInterval(spinTimer);
           modalPickResult.classList.remove("is-spinning");
+          if (spinPickBtn) {
+            spinPickBtn.classList.remove("is-rolling");
+            spinPickBtn.disabled = false;
+          }
           const safeTitle = escapeHtml(chosen.title);
           const safeType = escapeHtml(chosen.type);
           const safeStatus = escapeHtml(chosen.status || "In Library");
@@ -176,7 +182,7 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  // Filter tabs for library overview on home
+  // Filter tabs for library overview on home (Dango Format Strip)
   const filterTabs = document.getElementById("filterTabs");
   const libraryGrid = document.getElementById("libraryGrid");
   const showAllRow = document.getElementById("showAllRow");
@@ -226,13 +232,297 @@ document.addEventListener("DOMContentLoaded", () => {
 
   if (filterTabs && libraryGrid) {
     filterTabs.addEventListener("click", (e) => {
-      const btn = e.target.closest(".tab-pill");
+      const btn = e.target.closest(".dango-format-tab, .tab-pill");
       if (!btn) return;
-      filterTabs.querySelectorAll(".tab-pill").forEach(t => t.classList.remove("active"));
+      filterTabs.querySelectorAll(".dango-format-tab, .tab-pill").forEach(t => t.classList.remove("active"));
       btn.classList.add("active");
 
       const filter = (btn.dataset.filter || "all").toLowerCase();
       filterLibraryCards(filter);
     });
+  }
+
+  // Transparent / Scrolled Header listener
+  const dashHeader = document.getElementById("dashHeader");
+  if (dashHeader) {
+    const handleHeaderScroll = () => {
+      if (window.scrollY > 20) {
+        dashHeader.classList.add("scrolled");
+      } else {
+        dashHeader.classList.remove("scrolled");
+      }
+    };
+    window.addEventListener("scroll", handleHeaderScroll, { passive: true });
+    handleHeaderScroll();
+  }
+
+  // Ctrl + K quick search focus
+  const dangoSearchInput = document.getElementById("dangoSearchInput");
+  const headerSearchInput = document.getElementById("headerSearchInput");
+  document.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      const targetInput = (headerSearchInput && window.innerWidth > 900) ? headerSearchInput : dangoSearchInput;
+      if (targetInput) {
+        e.preventDefault();
+        targetInput.focus();
+        targetInput.select();
+      }
+    }
+  });
+
+  // ===========================================================================
+  // Dango-Style Cinematic Billboard Live Switcher & Controls
+  // ===========================================================================
+  const topFavoritesScript = document.getElementById("topFavoritesData");
+  const heroBillboard = document.getElementById("heroBillboard");
+  const billboardBackdrop = document.getElementById("billboardBackdrop");
+  const billboardPosterImg = document.getElementById("billboardPosterImg");
+  const billboardPosterLink = document.getElementById("billboardPosterLink");
+  const dangoHeroDetails = document.getElementById("dangoHeroDetails");
+  const dangoPosterTag = document.getElementById("dangoPosterTag");
+  const dangoPosterNum = document.getElementById("dangoPosterNum");
+  const billboardTitleLink = document.getElementById("billboardTitleLink");
+  const dangoMetaType = document.getElementById("dangoMetaType");
+  const dangoMetaStatus = document.getElementById("dangoMetaStatus");
+  const dangoMetaEpisodes = document.getElementById("dangoMetaEpisodes");
+  const dangoGenresText = document.getElementById("dangoGenresText");
+  const dangoRateVal = document.getElementById("dangoRateVal");
+  const billboardSynopsis = document.getElementById("billboardSynopsis");
+  const billboardDetailsBtn = document.getElementById("billboardDetailsBtn");
+
+  const dangoCurrentNum = document.getElementById("dangoCurrentNum");
+  const dangoTotalNum = document.getElementById("dangoTotalNum");
+  const progressSegs = document.querySelectorAll(".dango-progress-seg");
+  const dangoDropdownWrap = document.getElementById("dangoDropdownWrap");
+  const dangoDropdownBtn = document.getElementById("dangoDropdownBtn");
+  const dangoDropdownItems = document.querySelectorAll(".dango-dropdown-item");
+  const dangoPlayPauseBtn = document.getElementById("dangoPlayPauseBtn");
+  const dangoPrevBtn = document.getElementById("dangoPrevBtn");
+  const dangoNextBtn = document.getElementById("dangoNextBtn");
+
+  let topFavorites = [];
+  if (topFavoritesScript) {
+    try {
+      topFavorites = JSON.parse(topFavoritesScript.textContent || "[]");
+    } catch (err) {
+      console.error("Error parsing top favorites data:", err);
+    }
+  }
+
+  let activeFavIndex = 0;
+  let isAutoplayRunning = true;
+  let autoplayTimer = null;
+  const ROTATE_INTERVAL = 7000;
+
+  function switchDangoFavorite(index, manual = false) {
+    if (!topFavorites || topFavorites.length === 0) return;
+    if (index < 0) index = topFavorites.length - 1;
+    if (index >= topFavorites.length) index = 0;
+    activeFavIndex = index;
+
+    const fav = topFavorites[index];
+    if (!fav) return;
+
+    // 1. Update Counter (01 / 06)
+    if (dangoCurrentNum) {
+      dangoCurrentNum.textContent = String(index + 1).padStart(2, "0");
+    }
+
+    // 2. Update Progress Segments
+    progressSegs.forEach((seg, idx) => {
+      seg.classList.toggle("active", idx === index);
+    });
+
+    // 3. Update Dropdown Active Items
+    dangoDropdownItems.forEach((item, idx) => {
+      item.classList.toggle("active", idx === index);
+    });
+
+    // 4. Trigger Slide Animations (Instead of Fade Out)
+    if (billboardPosterLink) {
+      billboardPosterLink.classList.remove("anim-slide");
+      void billboardPosterLink.offsetWidth;
+      billboardPosterLink.classList.add("anim-slide");
+    }
+    if (dangoHeroDetails) {
+      dangoHeroDetails.classList.remove("anim-slide");
+      void dangoHeroDetails.offsetWidth;
+      dangoHeroDetails.classList.add("anim-slide");
+    }
+
+    // 5. Update Backdrop Image
+    if (billboardBackdrop) {
+      if (fav.image) {
+        billboardBackdrop.style.opacity = "0.2";
+        setTimeout(() => {
+          billboardBackdrop.style.backgroundImage = `url("${fav.image}")`;
+          billboardBackdrop.classList.remove("default");
+          billboardBackdrop.style.opacity = "0.55";
+        }, 120);
+      } else {
+        billboardBackdrop.classList.add("default");
+      }
+    }
+
+    // 6. Update Poster & Tag (Slides into view with 3D perspective)
+    if (billboardPosterImg && fav.image) {
+      billboardPosterImg.src = fav.image;
+      billboardPosterImg.alt = fav.title;
+    }
+    if (billboardPosterLink) {
+      billboardPosterLink.href = fav.detail_url;
+    }
+    if (dangoPosterTag) {
+      dangoPosterTag.textContent = fav.type_upper || (fav.type || "ANIME").toUpperCase();
+    }
+    if (dangoPosterNum) {
+      dangoPosterNum.textContent = String(index + 1).padStart(2, "0");
+    }
+
+    // 7. Update Title & Links
+    if (billboardTitleLink) {
+      billboardTitleLink.textContent = fav.title;
+      billboardTitleLink.href = fav.detail_url;
+    }
+
+    // 7. Meta Line 1: TYPE • STATUS • REWATCHES
+    if (dangoMetaType) {
+      dangoMetaType.textContent = fav.type_upper || (fav.type || "ANIME").toUpperCase();
+    }
+    if (dangoMetaStatus) {
+      dangoMetaStatus.textContent = fav.status_upper || (fav.status || "COMPLETED").toUpperCase();
+    }
+    if (dangoMetaEpisodes) {
+      if (fav.rewatches > 0) {
+        dangoMetaEpisodes.textContent = `${fav.rewatches} REWATCH${fav.rewatches > 1 ? "ES" : ""}`;
+      } else {
+        dangoMetaEpisodes.textContent = fav.rewatches_str || "COMPLETED";
+      }
+    }
+
+    // 8. Meta Line 2: Genres & Purple Rating
+    if (dangoGenresText) {
+      dangoGenresText.textContent = (fav.genres || "Action / Adventure") + " /";
+    }
+    if (dangoRateVal) {
+      dangoRateVal.textContent = fav.rate ? Number(fav.rate).toFixed(1) : "5.0";
+    }
+
+    // 9. Synopsis
+    if (billboardSynopsis) {
+      const words = (fav.description || "").trim().split(/\s+/);
+      billboardSynopsis.textContent = words.length > 36
+        ? words.slice(0, 36).join(" ") + "…"
+        : (fav.description || "Top rated title from your personal vault.");
+    }
+
+    // 10. Secondary Details Button Link
+    if (billboardDetailsBtn && fav.detail_url) {
+      billboardDetailsBtn.href = fav.detail_url;
+    }
+  }
+
+  if (topFavorites.length > 0) {
+    // Progress Segments Click
+    progressSegs.forEach((seg) => {
+      seg.addEventListener("click", () => {
+        const idx = parseInt(seg.dataset.index, 10);
+        if (!isNaN(idx)) {
+          switchDangoFavorite(idx, true);
+          resetAutoplay();
+        }
+      });
+    });
+
+    // Dropdown Menu Toggle & Selection
+    if (dangoDropdownBtn && dangoDropdownWrap) {
+      dangoDropdownBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        dangoDropdownWrap.classList.toggle("open");
+        dangoDropdownBtn.setAttribute("aria-expanded", dangoDropdownWrap.classList.contains("open") ? "true" : "false");
+      });
+
+      document.addEventListener("click", (e) => {
+        if (!dangoDropdownWrap.contains(e.target)) {
+          dangoDropdownWrap.classList.remove("open");
+          dangoDropdownBtn.setAttribute("aria-expanded", "false");
+        }
+      });
+    }
+
+    dangoDropdownItems.forEach((item) => {
+      item.addEventListener("click", () => {
+        const idx = parseInt(item.dataset.index, 10);
+        if (!isNaN(idx)) {
+          switchDangoFavorite(idx, true);
+          if (dangoDropdownWrap) dangoDropdownWrap.classList.remove("open");
+          resetAutoplay();
+        }
+      });
+    });
+
+    // Prev / Next Controls
+    if (dangoPrevBtn) {
+      dangoPrevBtn.addEventListener("click", () => {
+        switchDangoFavorite((activeFavIndex - 1 + topFavorites.length) % topFavorites.length, true);
+        resetAutoplay();
+      });
+    }
+
+    if (dangoNextBtn) {
+      dangoNextBtn.addEventListener("click", () => {
+        switchDangoFavorite((activeFavIndex + 1) % topFavorites.length, true);
+        resetAutoplay();
+      });
+    }
+
+    // Play / Pause Toggle
+    if (dangoPlayPauseBtn) {
+      dangoPlayPauseBtn.addEventListener("click", () => {
+        if (isAutoplayRunning) {
+          pauseAutoplay();
+          isAutoplayRunning = false;
+          dangoPlayPauseBtn.textContent = "▶";
+          dangoPlayPauseBtn.title = "Resume Autoplay";
+        } else {
+          isAutoplayRunning = true;
+          dangoPlayPauseBtn.textContent = "❚❚";
+          dangoPlayPauseBtn.title = "Pause Autoplay";
+          startAutoplay();
+        }
+      });
+    }
+
+    // Autoplay implementation
+    function startAutoplay() {
+      if (!isAutoplayRunning) return;
+      if (autoplayTimer) clearInterval(autoplayTimer);
+      autoplayTimer = setInterval(() => {
+        switchDangoFavorite((activeFavIndex + 1) % topFavorites.length);
+      }, ROTATE_INTERVAL);
+    }
+
+    function pauseAutoplay() {
+      if (autoplayTimer) {
+        clearInterval(autoplayTimer);
+        autoplayTimer = null;
+      }
+    }
+
+    function resetAutoplay() {
+      if (isAutoplayRunning) {
+        pauseAutoplay();
+        startAutoplay();
+      }
+    }
+
+    if (heroBillboard) {
+      heroBillboard.addEventListener("mouseenter", pauseAutoplay);
+      heroBillboard.addEventListener("mouseleave", () => {
+        if (isAutoplayRunning) startAutoplay();
+      });
+    }
+
+    startAutoplay();
   }
 });

@@ -1,5 +1,17 @@
 
-.settings-shell { padding: clamp(40px, 6vw, 72px) var(--gutter) clamp(96px, 12vw, 140px); }
+.settings-shell {
+  max-width: 1440px;
+  width: 100%;
+  margin: 0 auto;
+  padding: calc(64px + 24px) var(--gutter, 28px) clamp(80px, 10vw, 120px);
+  box-sizing: border-box;
+}
+
+@media (max-width: 768px) {
+  .settings-shell {
+    padding: calc(58px + 16px) 14px 80px;
+  }
+}
 .settings-layout {
   display: grid;
   grid-template-columns: 210px minmax(0, 1fr);
@@ -169,6 +181,12 @@
 }
 .avatar-option-btn.selected .avatar-check-badge {
   display: flex;
+  animation: badge-spring 0.28s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+@keyframes badge-spring {
+  from { transform: scale(0); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
 }
 
 .toggle-row {

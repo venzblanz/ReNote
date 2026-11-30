@@ -20,64 +20,190 @@
 
 <div class="dash-canvas">
 
-  <section class="hero-brand-section">
-    <div class="hero-brand-card">
-      <div class="brand-title-group">
-        <h1 class="brand-main-title">ReNote</h1>
+  <!-- Dango-Style Cinematic Hero Billboard (Featuring Top Favorite) -->
+  <section class="dango-hero-section" id="dangoHeroSection">
+    <div class="dango-hero-card" id="heroBillboard">
+      <!-- High-res Backdrop Art with smooth dark cinematic gradient mask -->
+      {% if featured_log and featured_log.media.media_image %}
+        <div class="dango-backdrop" id="billboardBackdrop" style="background-image: url('{{ featured_log.media.media_image }}');" aria-hidden="true"></div>
+      {% else %}
+        <div class="dango-backdrop default" id="billboardBackdrop" aria-hidden="true"></div>
+      {% endif %}
+      <div class="dango-backdrop-dot-grid" aria-hidden="true"></div>
+      <div class="dango-backdrop-gradient" aria-hidden="true"></div>
+      <div class="dango-backdrop-fade-bottom" aria-hidden="true"></div>
+
+      <!-- Main Billboard Content: Poster on Left, Info on Right -->
+      <div class="dango-hero-inner">
+        <!-- 1. Featured Poster Card on the LEFT -->
+        <div class="dango-poster-wrap" id="dangoPosterWrap">
+          <a href="{% if featured_log %}{% url 'library:detail' featured_log.media.id %}{% else %}{% url 'library:add' %}{% endif %}" class="dango-poster-card" id="billboardPosterLink" title="View details">
+            {% if featured_log and featured_log.media.media_image %}
+              <img src="{{ featured_log.media.media_image }}" alt="{{ featured_log.media.media_title }}" class="dango-poster-img" id="billboardPosterImg" onerror="this.onerror=null; this.src='{% static 'images/hero_character_purple.jpg' %}';">
+            {% else %}
+              <div class="dango-poster-fallback">★</div>
+            {% endif %}
+            <!-- Bottom strip on the poster itself (ONA / 01) -->
+            <div class="dango-poster-footer">
+              <span class="dango-poster-tag" id="dangoPosterTag">{{ featured_log.media.media_type|upper|default:'ANIME' }}</span>
+              <span class="dango-poster-num" id="dangoPosterNum">01</span>
+            </div>
+            <div class="dango-poster-glow" aria-hidden="true"></div>
+          </a>
+        </div>
+
+        <!-- 2. Typography & Details on the RIGHT -->
+        <div class="dango-hero-details" id="dangoHeroDetails">
+          <h1 class="dango-hero-title" id="billboardTitle">
+            {% if featured_log %}
+              <a href="{% url 'library:detail' featured_log.media.id %}" id="billboardTitleLink">{{ featured_log.media.media_title }}</a>
+            {% else %}
+              <span>Welcome to Your Anime Vault</span>
+            {% endif %}
+          </h1>
+
+          <!-- Meta Line 1: TYPE • STATUS • REWATCHES / EPISODES -->
+          <div class="dango-meta-primary" id="dangoMetaPrimary">
+            <span id="dangoMetaType">{{ featured_log.media.media_type|upper|default:'ANIME' }}</span>
+            <span class="dango-bullet">•</span>
+            <span id="dangoMetaStatus">{{ featured_log.status|upper|default:'COMPLETED' }}</span>
+            <span class="dango-bullet">•</span>
+            <span id="dangoMetaEpisodes">{% if featured_log.rewatch_count %}{{ featured_log.rewatch_count }} REWATCH{{ featured_log.rewatch_count|pluralize:"ES" }}{% else %}COMPLETED{% endif %}</span>
+          </div>
+
+          <!-- Meta Line 2: Genres / Genres / ★ Rate Pill (PURPLE, NO YELLOW) -->
+          <div class="dango-meta-secondary">
+            <span class="dango-genres-text" id="dangoGenresText">
+              {% if featured_log and featured_log.media.genre %}
+                {% for g in featured_log.media.genre|slice:":3" %}{{ g|title }}{% if not forloop.last %} / {% endif %}{% endfor %} /
+              {% else %}
+                Action / Adventure / Fantasy /
+              {% endif %}
+            </span>
+            <span class="dango-rate-pill" id="billboardRate">
+              <span class="dango-star">★</span>
+              <strong id="dangoRateVal">{{ featured_log.personal_rate|default:'5.0' }}</strong>
+            </span>
+          </div>
+
+          <!-- Synopsis -->
+          <p class="dango-synopsis" id="billboardSynopsis">
+            {% if featured_log and featured_log.media.media_description %}
+              {{ featured_log.media.media_description|truncatewords:36 }}
+            {% else %}
+              Your personalized media catalog is ready. Track anime, manga, and movies, record your rewatch stats, and build your ultimate collection.
+            {% endif %}
+          </p>
+
+          <!-- Action Buttons: Solid Purple Primary ("+ Add Title") + Translucent Secondary ("ℹ Details") -->
+          <div class="dango-actions">
+            <a href="{% url 'library:add' %}" class="btn-dango-primary" id="billboardAddBtn" title="Add a title to your library">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="btn-dango-glyph-svg" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              <span>Add Title</span>
+            </a>
+            <a href="{% if featured_log %}{% url 'library:detail' featured_log.media.id %}{% else %}{% url 'library:list' %}{% endif %}" class="btn-dango-secondary" id="billboardDetailsBtn" title="View title details">
+              <span class="btn-dango-glyph">ℹ</span>
+              <span>Details</span>
+            </a>
+          </div>
+        </div>
       </div>
 
-      <p class="brand-synopsis">
-        Every story that moves you deserves a place in the night sky. ReNote reflects your journey through fiction, giving you a personal sanctuary to record, track, and relive the anime, manga, novels, and films that left their mark.
-      </p>
+      <!-- Bottom Carousel Bar: Selector + 01 / 06 + Segmented Bar (Left), Controls (Right) -->
+      <div class="dango-bottom-bar">
+        <div class="dango-bottom-left">
+          <div class="dango-dropdown-wrap" id="dangoDropdownWrap">
+            <button type="button" class="btn-dango-dropdown" id="dangoDropdownBtn" aria-expanded="false" aria-haspopup="true">
+              <span>Trending</span>
+              <span class="dango-arrow">⌄</span>
+            </button>
+            <div class="dango-dropdown-menu" id="dangoDropdownMenu">
+              {% for fav in top_favorites %}
+                <button type="button" class="dango-dropdown-item {% if forloop.first %}active{% endif %}" data-index="{{ forloop.counter0 }}">
+                  <span class="dd-rank">#{{ forloop.counter }}</span>
+                  <span class="dd-title">{{ fav.media.media_title }}</span>
+                  {% if fav.personal_rate %}<span class="dd-rate">★ {{ fav.personal_rate }}</span>{% endif %}
+                </button>
+              {% endfor %}
+            </div>
+          </div>
 
-      <div class="brand-genre-chips">
-        <span class="genre-pill">Anime</span>
-        <span class="genre-pill">Manga</span>
-        <span class="genre-pill">Movie</span>
-        <span class="genre-pill">Novel</span>
+          <div class="dango-counter-block">
+            <span class="dango-counter"><strong id="dangoCurrentNum">01</strong> <span class="dango-slash">/</span><span id="dangoTotalNum">{{ top_favorites|length|stringformat:"02d"|default:"06" }}</span></span>
+          </div>
+
+          <!-- Segmented Progress Bar -->
+          <div class="dango-progress-track" id="dangoProgressTrack">
+            {% for fav in top_favorites %}
+              <button type="button"
+                      class="dango-progress-seg {% if forloop.first %}active{% endif %}"
+                      data-index="{{ forloop.counter0 }}"
+                      title="{{ fav.media.media_title }}"
+                      aria-label="Favorite {{ forloop.counter }}: {{ fav.media.media_title }}">
+              </button>
+            {% endfor %}
+          </div>
+        </div>
+
+        <div class="dango-bottom-right">
+          <button type="button" class="btn-dango-ctrl" id="dangoPlayPauseBtn" title="Pause / Play" aria-label="Toggle autoplay">❚❚</button>
+          <button type="button" class="btn-dango-ctrl" id="dangoPrevBtn" title="Previous" aria-label="Previous title">‹</button>
+          <button type="button" class="btn-dango-ctrl" id="dangoNextBtn" title="Next" aria-label="Next title">›</button>
+        </div>
       </div>
     </div>
-
-    <!-- Instagram-Style Stats Strip -->
-    <div class="dash-stats-dock">
-      <div class="stat-dock-item">
-        <span class="stat-dock-val" id="spotlightCollectionCount">{{ total_count }}</span>
-        <span class="stat-dock-lbl">TITLES</span>
-      </div>
-      <div class="stat-dock-divider"></div>
-      <div class="stat-dock-item">
-        <span class="stat-dock-val" id="spotlightFavorites">{{ favorites_count|default:0 }}</span>
-        <span class="stat-dock-lbl">FAVORITES</span>
-      </div>
-      <div class="stat-dock-divider"></div>
-      <div class="stat-dock-item">
-        <span class="stat-dock-val" id="spotlightRewatchTotal">{{ rewatched_media_count }}</span>
-        <span class="stat-dock-lbl">REWATCHES</span>
-      </div>
-    </div>
-
-    <!-- YouTube/Instagram App Search Bar -->
-    <form method="get" action="{% url 'library:add' %}" class="dock-search-form">
-      <div class="dock-search-pill">
-        <svg class="dock-search-svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-        <input type="text" name="q" placeholder="Search catalog or add title…" class="dock-search-input" autocomplete="off">
-      </div>
-    </form>
   </section>
 
+  <!-- Format / Category Navigation Strip Directly Below Hero (Matching Dango) -->
+  <section class="dango-strip-section">
+    <nav class="dango-format-strip" id="filterTabs" aria-label="Format navigation">
+      <button type="button" class="dango-format-tab active" data-filter="anime">
+        <svg class="tab-glyph-svg" width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M5 3l14 9-14 9V3z"/></svg>
+        <span>Anime</span>
+      </button>
+      <button type="button" class="dango-format-tab" data-filter="manga">
+        <svg class="tab-glyph-svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
+        <span>Manga</span>
+      </button>
+      <button type="button" class="dango-format-tab" data-filter="novel">
+        <svg class="tab-glyph-svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
+        <span>Novels</span>
+      </button>
+      <button type="button" class="dango-format-tab" data-filter="movie">
+        <svg class="tab-glyph-svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="15" rx="2" ry="2"></rect><polyline points="17 2 12 7 7 2"></polyline></svg>
+        <span>TV &amp; Movies</span>
+      </button>
+      <button type="button" class="dango-format-tab" data-filter="all">
+        <span>All</span>
+      </button>
+    </nav>
+  </section>
+
+  <!-- Library Section with Clean Direct Dango Layout (No Floating Container Cards) -->
   <section class="dash-library-section" id="librarySection">
-    <div class="section-header-row">
-      <div>
-        <span class="section-eyebrow">YOUR COLLECTION</span>
-        <h2 class="dash-section-title">Your library overview</h2>
+    <div class="dango-section-header">
+      <div class="title-stack">
+        <div class="section-eyebrow">PICK UP WHERE YOU LEFT OFF</div>
+        <div class="dango-title-row">
+          <h2 class="section-title">Your Collection</h2>
+          <div class="dango-quick-stats">
+            <span class="dango-stat-badge">{{ total_count }} Titles</span>
+            <span class="dango-stat-badge purple">{{ favorites_count|default:0 }} Favorites</span>
+            <span class="dango-stat-badge violet">{{ rewatched_media_count }} Rewatches</span>
+          </div>
+        </div>
       </div>
-      <div class="library-filter-tabs filter-chips-bar" id="filterTabs">
-        <button type="button" class="tab-pill chip-pill active" data-filter="all">All</button>
-        <button type="button" class="tab-pill chip-pill" data-filter="anime">Anime</button>
-        <button type="button" class="tab-pill chip-pill" data-filter="manga">Manga</button>
-        <button type="button" class="tab-pill chip-pill" data-filter="movie">Movie</button>
-        <button type="button" class="tab-pill chip-pill" data-filter="novel">Novel</button>
-      </div>
+
+      <!-- Quick Search Form with Dango SVG icon & Ctrl K badge -->
+      <form method="get" action="{% url 'library:add' %}" class="dango-search-form">
+        <div class="dango-search-pill">
+          <svg class="dango-search-icon-svg" viewBox="0 0 512 512" width="14" height="14" fill="currentColor" aria-hidden="true">
+            <path d="M505 442.7L405.3 343c-4.5-4.5-10.6-7-17-7H372c27.6-35.3 44-79.7 44-128C416 93.1 322.9 0 208 0S0 93.1 0 208s93.1 208 208 208c48.3 0 92.7-16.4 128-44v16.3c0 6.4 2.5 12.5 7 17l99.7 99.7c9.4 9.4 24.6 9.4 33.9 0l28.3-28.3c9.4-9.4 9.4-24.6.1-34zM208 336c-70.7 0-128-57.2-128-128 0-70.7 57.2-128 128-128 70.7 0 128 57.2 128 128 0 70.7-57.2 128-128 128z"/>
+          </svg>
+          <input type="text" name="q" placeholder="Search anime..." class="dango-search-input" id="dangoSearchInput" autocomplete="off">
+          <kbd class="dango-search-kbd">Ctrl K</kbd>
+        </div>
+      </form>
     </div>
 
     <div class="dash-layout-grid">
@@ -268,6 +394,7 @@
   </div>
 </div>
 
+<script id="topFavoritesData" type="application/json">{{ top_favorites_json|safe }}</script>
 <script src="{% static 'js/home/home.js' %}?v={% now 'U' %}"></script>
 
 {% include 'shared/mobile_nav.html' with active_nav='home' %}

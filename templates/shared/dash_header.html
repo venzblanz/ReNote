@@ -1,44 +1,50 @@
 {% load static %}
-<header class="dash-header">
+<header class="dash-header" id="dashHeader">
   <div class="dash-header-inner">
-    <a href="{% url 'home:home' %}" class="dash-brand-block" title="ReNote Home">
-      <div class="brand-logo-wrap">
-        <img src="{% static 'images/renote_logo_icon.gif' %}" alt="ReNote" class="brand-logo-icon" width="38" height="38" style="width:38px;height:38px;min-width:38px;min-height:38px;object-fit:cover;border-radius:50%;flex-shrink:0;">
-        <span class="brand-pulse-ring"></span>
-      </div>
-      <span class="brand-name">ReNote</span>
-    </a>
+    <div class="header-left">
+      <a href="{% url 'home:home' %}" class="dash-brand-block" title="ReNote Home">
+        <div class="brand-logo-wrap">
+          <img src="{% static 'images/renote_logo_icon.gif' %}" alt="ReNote" class="brand-logo-icon" width="36" height="36" style="width:36px;height:36px;min-width:36px;min-height:36px;object-fit:cover;border-radius:50%;flex-shrink:0;">
+          <span class="brand-pulse-ring"></span>
+        </div>
+        <span class="brand-name">ReNote</span>
+      </a>
 
-    <nav class="dash-nav-links" aria-label="Main Navigation">
-      <a href="{% url 'home:home' %}" class="nav-link-pill {% if active_nav == 'home' %}active{% endif %}">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
-        <span>Dashboard</span>
-      </a>
-      <a href="{% url 'home:home' %}#pickerModal" id="navRandomBtn" class="nav-link-pill {% if active_nav == 'pick' %}active{% endif %}">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m21 16-4 4-4-4"/><path d="M17 20V4"/><path d="m3 8 4-4 4 4"/><path d="M7 4v16"/></svg>
-        <span>Pick for Me</span>
-      </a>
-      <a href="{% url 'library:list' %}" class="nav-link-pill {% if active_nav == 'library' %}active{% endif %}">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg>
-        <span>My Library</span>
-      </a>
-      <a href="{% url 'library:folder_list' %}" class="nav-link-pill {% if active_nav == 'folders' %}active{% endif %}">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></svg>
-        <span>Folders</span>
-      </a>
-      <a href="{% url 'library:add' %}" class="nav-cta-add {% if active_nav == 'add' %}active{% endif %}">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-        <span>Add Title</span>
-      </a>
-    </nav>
+      <!-- Desktop Nav Pills (Dango Style) -->
+      <nav class="dash-nav-links" aria-label="Main Navigation">
+        <a href="{% url 'home:home' %}" class="nav-link-pill {% if active_nav == 'home' %}active{% endif %}">
+          <span>Dashboard</span>
+        </a>
+        <a href="{% url 'library:list' %}" class="nav-link-pill {% if active_nav == 'library' %}active{% endif %}">
+          <span>My Library</span>
+        </a>
+        <a href="{% url 'library:folder_list' %}" class="nav-link-pill {% if active_nav == 'folders' %}active{% endif %}">
+          <span>Folders</span>
+        </a>
+        <a href="{% url 'home:home' %}#pickerModal" id="navRandomBtn" class="nav-link-pill {% if active_nav == 'pick' %}active{% endif %}">
+          <span>Pick for Me</span>
+        </a>
+      </nav>
+    </div>
 
-    <div class="dash-user-controls">
+    <div class="header-right">
+      <!-- Search Input in Header matching Dango with sleek SVG Icon -->
+      <form method="get" action="{% url 'library:add' %}" class="header-search-wrap" id="headerSearchForm">
+        <button type="submit" class="header-search-btn" aria-label="Search">
+          <svg class="dango-search-icon-svg" viewBox="0 0 512 512" width="14" height="14" fill="currentColor" aria-hidden="true">
+            <path d="M505 442.7L405.3 343c-4.5-4.5-10.6-7-17-7H372c27.6-35.3 44-79.7 44-128C416 93.1 322.9 0 208 0S0 93.1 0 208s93.1 208 208 208c48.3 0 92.7-16.4 128-44v16.3c0 6.4 2.5 12.5 7 17l99.7 99.7c9.4 9.4 24.6 9.4 33.9 0l28.3-28.3c9.4-9.4 9.4-24.6.1-34zM208 336c-70.7 0-128-57.2-128-128 0-70.7 57.2-128 128-128 70.7 0 128 57.2 128 128 0 70.7-57.2 128-128 128z"/>
+          </svg>
+        </button>
+        <input type="text" name="q" placeholder="Search anime..." class="header-search-input" id="headerSearchInput" autocomplete="off">
+        <kbd class="header-search-kbd">Ctrl K</kbd>
+      </form>
+
       <div class="profile-menu" id="profileMenu">
         <button class="user-profile-pill" id="profileTrigger" aria-haspopup="true" aria-expanded="false" aria-label="Account menu">
           <div class="avatar-ring-sm">
             <img src="{% static 'images/avatars/' %}{{ user_avatar|default:'202156.png' }}" alt="{{ user.username }}" class="pill-avatar" onerror="this.onerror=null; this.src='{% static 'images/avatars/202156.png' %}';">
           </div>
-          <span class="pill-username">{{ user.username|default:"AnimeFan" }}</span>
+          <span class="pill-username">{{ user.username|default:"Default" }}</span>
           <svg class="chevron-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m6 9 6 6 6-6"/></svg>
         </button>
         <div class="profile-dropdown" id="profileDropdown">
@@ -76,3 +82,18 @@
     </div>
   </div>
 </header>
+<script>
+  (function() {
+    var header = document.getElementById('dashHeader');
+    if (!header) return;
+    function checkHeaderScroll() {
+      if (window.scrollY > 15) {
+        header.classList.add('scrolled');
+      } else {
+        header.classList.remove('scrolled');
+      }
+    }
+    window.addEventListener('scroll', checkHeaderScroll, { passive: true });
+    checkHeaderScroll();
+  })();
+</script>

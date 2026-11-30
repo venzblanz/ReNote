@@ -9,7 +9,7 @@ from django.contrib import messages
 from django.http import JsonResponse
 from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
-from django.db.models import Count, Prefetch
+from django.db.models import Count, Prefetch, Subquery
 from apps.media_catalog.models import Media
 from apps.user_library_log.models import UserLibraryLog, LibraryFolder, FolderItem
 from .api import search_media
@@ -49,6 +49,10 @@ def library_view(request):
         .select_related('media')
         .order_by('-date_added')
     )
+    # Output generated SQL to terminal for verification and demonstration
+    print('\n[SQL JOIN] Generated query for UserLibraryLog select_related(\'media\'):')
+    print(logs.query, '\n')
+
     return render(request, 'library/library.html', {
         'logs': logs,
         'media_genres': MEDIA_GENRES,
@@ -550,19 +554,28 @@ def folder_list_view(request):
 def folder_detail_view(request, folder_id):
     folder = get_object_or_404(LibraryFolder, id=folder_id, user=request.user)
     items = list(folder.items.select_related('library_log__media').order_by('-added_at'))
-    existing_log_ids = [item.library_log_id for item in items]
-    available_logs = list(
+
+    # SQL SUBQUERY Implementation:
+    # Inner query: retrieve library_log IDs already added to this folder
+    folder_item_logs = FolderItem.objects.filter(folder=folder).values('library_log_id')
+
+    # Outer query: filter UserLibraryLog excluding IDs present in the subquery
+    available_logs = (
         UserLibraryLog.objects
         .filter(user=request.user)
-        .exclude(id__in=existing_log_ids)
+        .exclude(id__in=Subquery(folder_item_logs))
         .select_related('media')
         .order_by('media__media_title')
     )
 
+    # Output generated SQL to terminal for verification and demonstration
+    print('\n[SQL SUBQUERY] Generated query for available_logs id__in=Subquery(...):')
+    print(available_logs.query, '\n')
+
     return render(request, 'library/folder_detail.html', {
         'folder': folder,
         'items': items,
-        'available_logs': available_logs,
+        'available_logs': list(available_logs),
     })
 
 
