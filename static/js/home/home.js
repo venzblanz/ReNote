@@ -1,5 +1,4 @@
 document.addEventListener("DOMContentLoaded", () => {
-  // Interactive Chooser Modal & Bottom Sheet
   const pickerModal = document.getElementById("pickerModal");
   const navRandomBtn = document.getElementById("navRandomBtn");
   const closePickerBtn = document.getElementById("closePickerBtn");
@@ -9,7 +8,6 @@ document.addEventListener("DOMContentLoaded", () => {
   const modalFilterStatus = document.getElementById("modalFilterStatus");
   const mobileDockPickerBtn = document.getElementById("mobileDockPickerBtn");
 
-  // Segmented chips for format & status
   const formatChips = document.querySelectorAll("#formatChips .filter-chip");
   formatChips.forEach((chip) => {
     chip.addEventListener("click", () => {

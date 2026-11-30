@@ -1,5 +1,3 @@
-// c:\Users\venzv\OneDrive\Desktop\ReNote\static\js\library\library.js
-
 document.addEventListener("click", (e) => {
   if (e.target.closest(".dash-nav-links a")) {
     try {

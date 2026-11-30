@@ -20,7 +20,6 @@
 {% include 'shared/dash_header.html' with active_nav='folders' %}
 
 <main class="library-shell folders-shell">
-  <!-- Instagram-Style Top Bar -->
   <div class="folders-top-nav">
     <a href="{% url 'library:list' %}" class="btn-back-link">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
@@ -35,7 +34,6 @@
     </div>
   </div>
 
-  <!-- Header with Title & Action -->
   <div class="folders-page-header">
     <div class="folders-header-text">
       <div class="folders-heading-row">
@@ -60,11 +58,9 @@
     </div>
   {% endif %}
 
-  <!-- Collections Grid (Instagram Saved Style) -->
-  {% if folders %}
     <div class="folders-grid" id="foldersGrid">
       {% for folder in folders %}
-        <div class="folder-card" data-folder-id="{{ folder.id }}">
+        <div class="folder-card {% if folder.name|lower == 'favorites' %}folder-card-favorites{% endif %}" data-folder-id="{{ folder.id }}">
           <a href="{% url 'library:folder_detail' folder.id %}" class="folder-card-preview" title="Open {{ folder.name }}">
             {% if folder.preview_items %}
               <div class="folder-preview-collage count-{{ folder.preview_items|slice:':4'|length }}">
@@ -79,13 +75,19 @@
                 {% endfor %}
               </div>
             {% else %}
-              <div class="folder-empty-preview">
+              <div class="folder-empty-preview {% if folder.name|lower == 'favorites' %}favorites-empty-preview{% endif %}">
                 <div class="folder-empty-glyph">
-                  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
-                    <path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"></path>
-                  </svg>
+                  {% if folder.name|lower == 'favorites' %}
+                    <svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor">
+                      <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/>
+                    </svg>
+                  {% else %}
+                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+                      <path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"></path>
+                    </svg>
+                  {% endif %}
                 </div>
-                <span class="empty-folder-text">Empty Collection</span>
+                <span class="empty-folder-text">{% if folder.name|lower == 'favorites' %}No Favorites Yet{% else %}Empty Collection{% endif %}</span>
               </div>
             {% endif %}
             <span class="folder-count-badge">
@@ -95,7 +97,9 @@
 
           <div class="folder-card-body">
             <h2 class="folder-card-title">
-              <a href="{% url 'library:folder_detail' folder.id %}" class="folder-title-link">{{ folder.name }}</a>
+              <a href="{% url 'library:folder_detail' folder.id %}" class="folder-title-link">
+                {% if folder.name|lower == 'favorites' %}★ {% endif %}{{ folder.name }}
+              </a>
             </h2>
             {% if folder.description %}
               <p class="folder-card-desc">{{ folder.description }}</p>
@@ -125,7 +129,6 @@
   {% endif %}
 </main>
 
-<!-- Create Folder Modal / Bottom Sheet -->
 <div class="custom-modal-backdrop" id="newFolderModal" role="dialog" aria-modal="true" aria-labelledby="newFolderTitle" hidden>
   <div class="custom-modal-dialog">
     <div class="sheet-drag-handle" aria-hidden="true"></div>
