@@ -58,6 +58,7 @@
     </div>
   {% endif %}
 
+  {% if folders %}
     <div class="folders-grid" id="foldersGrid">
       {% for folder in folders %}
         <div class="folder-card {% if folder.name|lower == 'favorites' %}folder-card-favorites{% endif %}" data-folder-id="{{ folder.id }}">
