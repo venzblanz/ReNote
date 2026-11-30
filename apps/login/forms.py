@@ -9,7 +9,7 @@ logger = logging.getLogger(__name__)
 
 class CustomPasswordResetForm(PasswordResetForm):
     """
-    Custom password reset form with styled email input matching ReNote's auth design.
+    Custom password reset form with styled email input matching renote's auth design.
     """
     email = forms.EmailField(
         label="Email address",

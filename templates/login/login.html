@@ -2,12 +2,12 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <link rel="icon" type="image/gif" href="{% static 'images/renote_logo_icon.gif' %}">
-  <link rel="apple-touch-icon" href="{% static 'images/renote_logo_icon.gif' %}">
+  <link rel="icon" type="image/png" href="{% static 'images/renote_lotus_badge.png' %}?v=2">
+  <link rel="apple-touch-icon" href="{% static 'images/renote_lotus_badge.png' %}?v=2">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>ReNote — Log in</title>
-  {% include 'shared/seo_meta.html' with meta_title="Log in — ReNote" meta_description="Sign in to your ReNote account to track your anime, manga, and movies." %}
+<title>renote - Log in</title>
+  {% include 'shared/seo_meta.html' with meta_title="Log in - renote" meta_description="Sign in to your renote account to track your anime, manga, movies, and novels." %}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:ital,wght@0,300..800;1,300..800&display=swap" rel="stylesheet">
@@ -18,28 +18,51 @@
 <body>
 
   <main class="auth-shell">
-    <a href="{% url 'home:home' %}" class="logo">
-      <img src="{% static 'images/renote_logo_icon.gif' %}" alt="ReNote" class="brand-logo-icon" width="38" height="38" style="width:38px;height:38px;min-width:38px;min-height:38px;object-fit:cover;border-radius:50%;flex-shrink:0;">
-      <span class="brand">ReNote</span>
+    <a href="{% url 'home:home' %}" class="dash-brand-block" title="renote Home">
+      <div class="brand-logo-wrap">
+        <img src="{% static 'images/renote_lotus_mascot_peeking.png' %}" alt="renote" class="brand-mascot-peeking" width="56" height="48">
+      </div>
+      <span class="brand-name">renote</span>
     </a>
     <div class="auth-card">
       <h1>Welcome back</h1>
       <p class="auth-sub">Pick up right where you left off.</p>
+
       {% if form.non_field_errors %}
-        <div class="form-alert" role="alert">{{ form.non_field_errors.0 }}</div>
+        <div class="form-alert" role="alert">
+          {% for err in form.non_field_errors %}
+            <div>{{ err }}</div>
+          {% endfor %}
+        </div>
+      {% elif form.errors %}
+        <div class="form-alert" role="alert">
+          Please enter a valid username and password.
+        </div>
       {% endif %}
-      <form method="post" novalidate>
+
+      {% if messages %}
+        {% for message in messages %}
+          <div class="form-alert {% if message.tags == 'success' %}form-alert-ok{% endif %}" role="alert">
+            {{ message }}
+          </div>
+        {% endfor %}
+      {% endif %}
+      <div id="clientErrorAlert" class="form-alert" style="display: none;" role="alert"></div>
+
+      <form method="post" id="loginForm" novalidate>
         {% csrf_token %}
         <div class="field">
           <label for="id_username">Username or email</label>
-          <input type="text" id="id_username" name="username" placeholder="yourname" autocomplete="username" required autofocus>
+          <input type="text" id="id_username" name="username" value="{{ form.username.value|default:'' }}" placeholder="yourname" autocomplete="username" class="{% if form.username.errors %}invalid{% endif %}" required autofocus>
+          <span class="field-error-msg" id="usernameError" {% if not form.username.errors %}style="display: none;"{% endif %}>{{ form.username.errors.0 }}</span>
         </div>
         <div class="field">
           <label for="id_password">Password</label>
           <div class="password-field">
-            <input type="password" id="id_password" name="password" placeholder="••••••••" autocomplete="current-password" required>
+            <input type="password" id="id_password" name="password" placeholder="••••••••" autocomplete="current-password" class="{% if form.password.errors %}invalid{% endif %}" required>
             <button type="button" class="toggle-pw" id="togglePw" aria-label="Show password" aria-pressed="false"></button>
           </div>
+          <span class="field-error-msg" id="passwordError" {% if not form.password.errors %}style="display: none;"{% endif %}>{{ form.password.errors.0 }}</span>
         </div>
         <div class="field-row">
           <label class="checkbox">
@@ -48,9 +71,9 @@
           </label>
           <a href="{% url 'login:password_reset' %}" class="link-muted">Forgot password?</a>
         </div>
-        <button type="submit" class="btn-auth">Log in</button>
+        <button type="submit" class="btn-auth" id="loginSubmitBtn">Log in</button>
       </form>
-      <p class="auth-switch">New to ReNote? <a href="{% url 'register:register' %}">Create an account</a></p>
+      <p class="auth-switch">New to renote? <a href="{% url 'register:register' %}">Create an account</a></p>
     </div>
 
   </main>

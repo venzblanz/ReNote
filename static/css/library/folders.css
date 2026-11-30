@@ -9,13 +9,13 @@
   max-width: 1440px !important;
   width: 100% !important;
   margin: 0 auto !important;
-  padding: calc(64px + 24px) var(--gutter, 28px) 80px !important;
+  padding: calc(72px + 24px) var(--gutter, 28px) 80px !important;
   box-sizing: border-box !important;
 }
 
 @media (max-width: 768px) {
   .folders-shell {
-    padding: calc(58px + 16px) 14px 80px !important;
+    padding: calc(60px + 20px) 16px 90px !important;
   }
 }
 
@@ -405,25 +405,37 @@
    Folder Detail Header Actions & Multi-Select Toolbar
    ============================================================================= */
 .folder-header-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  flex-wrap: nowrap !important;
 }
 
-.btn-action-add-titles,
-.btn-action-edit {
+.folder-header-actions .btn-action-add-titles,
+.folder-header-actions .btn-action-edit {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 36px;
-  padding: 0 16px;
+  height: 40px;
+  padding: 0 18px;
   border-radius: 999px;
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   font-weight: 600;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  color: #fff;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  white-space: nowrap;
+}
+
+.folder-header-actions .btn-icon-danger {
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  border-radius: 999px;
+  background: rgba(239, 68, 68, 0.1);
+  border: 1px solid rgba(239, 68, 68, 0.25);
+  color: #ef4444;
+  display: grid;
+  place-items: center;
   cursor: pointer;
   transition: all 0.2s ease;
 }
@@ -831,12 +843,41 @@
     justify-content: center;
   }
   .folder-header-actions {
-    width: 100%;
+    display: flex !important;
+    grid-template-columns: none !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    gap: 8px !important;
+    width: 100% !important;
+    margin-top: 4px;
   }
-  .btn-action-add-titles,
-  .btn-action-edit {
-    flex: 1;
-    justify-content: center;
+  .folder-header-actions .btn-action-add-titles {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    height: 42px !important;
+    padding: 0 14px !important;
+    font-size: 0.875rem !important;
+    justify-content: center !important;
+    white-space: nowrap !important;
+  }
+  .folder-header-actions .btn-action-edit {
+    flex: 0 1 auto !important;
+    min-width: 76px !important;
+    height: 42px !important;
+    padding: 0 14px !important;
+    font-size: 0.875rem !important;
+    justify-content: center !important;
+    white-space: nowrap !important;
+  }
+  .folder-header-actions .btn-icon-danger {
+    flex: 0 0 42px !important;
+    width: 42px !important;
+    height: 42px !important;
+    min-width: 42px !important;
+    border-radius: 999px !important;
+    margin: 0 !important;
+    display: grid !important;
+    place-items: center !important;
   }
   .multi-select-toolbar {
     flex-direction: column;
@@ -1385,4 +1426,11 @@
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     gap: 10px !important;
   }
+}
+
+/* =============================================================================
+   Folder Detail Dango Watchlist Header & Controls
+   ============================================================================= */
+.folder-watchlist-header {
+  margin-bottom: 1.5rem;
 }

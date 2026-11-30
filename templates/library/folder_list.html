@@ -2,12 +2,12 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <link rel="icon" type="image/gif" href="{% static 'images/renote_logo_icon.gif' %}">
-  <link rel="apple-touch-icon" href="{% static 'images/renote_logo_icon.gif' %}">
+  <link rel="icon" type="image/png" href="{% static 'images/renote_lotus_badge.png' %}?v=2">
+  <link rel="apple-touch-icon" href="{% static 'images/renote_lotus_badge.png' %}?v=2">
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Your Folders — ReNote</title>
-  {% include 'shared/seo_meta.html' with meta_title="Your Folders — ReNote" noindex=True %}
+  <title>Your Folders - renote</title>
+  {% include 'shared/seo_meta.html' with meta_title="Your Folders - renote" noindex=True %}
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:ital,wght@0,300..800;1,300..800&display=swap" rel="stylesheet">
@@ -42,7 +42,7 @@
         <h1 class="page-title">Collections</h1>
         <span class="folders-count-badge">{{ folders|length }} Folder{{ folders|length|pluralize }}</span>
       </div>
-      <p class="page-subtitle">Organize your anime, manga, and movies into custom watchlists.</p>
+      <p class="page-subtitle">Organize your anime, manga, movies, and novels into custom collections.</p>
     </div>
     <div class="folders-header-actions">
       <button type="button" class="btn-auth btn-new-folder" id="btnOpenNewFolderModal">
@@ -116,7 +116,7 @@
         </svg>
       </div>
       <h2 class="empty-state-title">No Collections Yet</h2>
-      <p class="empty-state-desc">Organize your anime, manga, and movies into custom watchlists like "Favorites", "Rewatch List", or "Top Tier".</p>
+      <p class="empty-state-desc">Organize your anime, manga, movies, and novels into custom collections like "Favorites", "Must Watch/Read", or "Top Tier".</p>
       <button type="button" class="btn-auth btn-create-first-folder" id="btnOpenNewFolderModalEmpty">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14M5 12h14"/></svg>
         <span>Create Your First Folder</span>

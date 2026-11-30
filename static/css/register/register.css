@@ -1,23 +1,48 @@
+.strength-meter {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+}
 
-.strength-meter { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
 .strength-bar {
   flex: 1;
   height: 3px;
   overflow: hidden;
   border-radius: 3px;
-  background: var(--line-2);
+  background: rgba(255, 255, 255, 0.08);
 }
+
 .strength-bar span {
   display: block;
   width: 100%;
   height: 100%;
-  background: var(--faint);
+  background: #64748b;
   transform: scaleX(0);
   transform-origin: left;
-  transition: transform var(--t-layout) var(--ease), background-color var(--t-layout) var(--ease);
+  transition: transform 0.2s ease, background-color 0.2s ease;
 }
-.strength-label { min-width: 104px; text-align: right; font-size: 0.75rem; color: var(--faint); font-weight: 500; }
 
-.field-hint { display: block; min-height: 1.4em; margin-top: 8px; font-size: 0.75rem; color: var(--faint); }
-.field-hint.ok  { color: var(--ok); }
-.field-hint.bad { color: var(--bad); }
+.strength-label {
+  min-width: 80px;
+  text-align: right;
+  font-size: 0.75rem;
+  color: #64748b;
+  font-weight: 500;
+}
+
+.field-hint {
+  display: block;
+  min-height: 1.4em;
+  margin-top: 6px;
+  font-size: 0.75rem;
+  color: #64748b;
+}
+
+.field-hint.ok {
+  color: #4ade80;
+}
+
+.field-hint.bad {
+  color: #f87171;
+}

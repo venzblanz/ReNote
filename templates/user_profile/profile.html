@@ -2,11 +2,11 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <link rel="icon" type="image/gif" href="{% static 'images/renote_logo_icon.gif' %}">
-  <link rel="apple-touch-icon" href="{% static 'images/renote_logo_icon.gif' %}">
+  <link rel="icon" type="image/png" href="{% static 'images/renote_lotus_badge.png' %}?v=2">
+  <link rel="apple-touch-icon" href="{% static 'images/renote_lotus_badge.png' %}?v=2">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>ReNote — {{ user.username }}'s profile</title>
+<title>renote - {{ user.username }}'s profile</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:ital,wght@0,300..800;1,300..800&display=swap" rel="stylesheet">
@@ -26,7 +26,7 @@
     <div class="profile-identity">
       <h1>{{ profile.profile_name|default:user.username }}</h1>
       <p class="profile-handle">@{{ user.username }} · Joined {{ user.date_created|date:"M Y"|default:"Recently" }}</p>
-      <p class="profile-bio">{{ profile.bio|default:"No bio yet — tell other readers and watchers what you're into." }}</p>
+      <p class="profile-bio">{{ profile.bio|default:"No bio yet - tell other readers and watchers what you're into." }}</p>
       <div class="profile-meta-counters">
         <div class="counter-item">
           <span class="counter-number">{{ total_titles }}</span>

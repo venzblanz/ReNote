@@ -2,12 +2,11 @@
 <header class="dash-header" id="dashHeader">
   <div class="dash-header-inner">
     <div class="header-left">
-      <a href="{% url 'home:home' %}" class="dash-brand-block" title="ReNote Home">
+      <a href="{% url 'home:home' %}" class="dash-brand-block" title="renote Home">
         <div class="brand-logo-wrap">
-          <img src="{% static 'images/renote_logo_icon.gif' %}" alt="ReNote" class="brand-logo-icon" width="36" height="36" style="width:36px;height:36px;min-width:36px;min-height:36px;object-fit:cover;border-radius:50%;flex-shrink:0;">
-          <span class="brand-pulse-ring"></span>
+          <img src="{% static 'images/renote_lotus_mascot_peeking.png' %}" alt="renote" class="brand-mascot-peeking" width="56" height="48">
         </div>
-        <span class="brand-name">ReNote</span>
+        <span class="brand-name">renote</span>
       </a>
 
       <!-- Desktop Nav Pills (Dango Style) -->
@@ -35,9 +34,16 @@
             <path d="M505 442.7L405.3 343c-4.5-4.5-10.6-7-17-7H372c27.6-35.3 44-79.7 44-128C416 93.1 322.9 0 208 0S0 93.1 0 208s93.1 208 208 208c48.3 0 92.7-16.4 128-44v16.3c0 6.4 2.5 12.5 7 17l99.7 99.7c9.4 9.4 24.6 9.4 33.9 0l28.3-28.3c9.4-9.4 9.4-24.6.1-34zM208 336c-70.7 0-128-57.2-128-128 0-70.7 57.2-128 128-128 70.7 0 128 57.2 128 128 0 70.7-57.2 128-128 128z"/>
           </svg>
         </button>
-        <input type="text" name="q" placeholder="Search anime..." class="header-search-input" id="headerSearchInput" autocomplete="off">
+        <input type="text" name="q" placeholder="Search titles..." class="header-search-input" id="headerSearchInput" autocomplete="off">
         <kbd class="header-search-kbd">Ctrl K</kbd>
       </form>
+
+      <button type="button" class="header-bell-btn" aria-label="Notifications" title="Notifications">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+          <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+        </svg>
+      </button>
 
       <div class="profile-menu" id="profileMenu">
         <button type="button" class="user-profile-pill" id="profileTrigger" aria-haspopup="true" aria-expanded="false" aria-label="Account menu">

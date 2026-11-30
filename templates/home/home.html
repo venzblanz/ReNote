@@ -2,12 +2,12 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <link rel="icon" type="image/gif" href="{% static 'images/renote_logo_icon.gif' %}">
-  <link rel="apple-touch-icon" href="{% static 'images/renote_logo_icon.gif' %}">
+  <link rel="icon" type="image/png" href="{% static 'images/renote_lotus_badge.png' %}?v=2">
+  <link rel="apple-touch-icon" href="{% static 'images/renote_lotus_badge.png' %}?v=2">
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ReNote — Anime Media Dashboard</title>
-  {% include 'shared/seo_meta.html' with meta_title="ReNote — Anime Media Tracker" meta_description="Track everything you watch, read, and rewatch — all in one celestial dark dashboard." %}
+  <title>renote - Media Dashboard</title>
+  {% include 'shared/seo_meta.html' with meta_title="renote - Media Tracker" meta_description="Track everything you watch, read, and rewatch - all in one celestial dark dashboard." %}
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:ital,wght@0,300..800;1,300..800&display=swap" rel="stylesheet">
@@ -45,7 +45,7 @@
             {% endif %}
             <!-- Bottom strip on the poster itself (ONA / 01) -->
             <div class="dango-poster-footer">
-              <span class="dango-poster-tag" id="dangoPosterTag">{{ featured_log.media.media_type|upper|default:'ANIME' }}</span>
+              <span class="dango-poster-tag" id="dangoPosterTag">{{ featured_log.media.media_type|upper|default:'MEDIA' }}</span>
               <span class="dango-poster-num" id="dangoPosterNum">01</span>
             </div>
             <div class="dango-poster-glow" aria-hidden="true"></div>
@@ -58,31 +58,31 @@
             {% if featured_log %}
               <a href="{% url 'library:detail' featured_log.media.id %}" id="billboardTitleLink">{{ featured_log.media.media_title }}</a>
             {% else %}
-              <span>Welcome to Your Anime Vault</span>
+              <span>Welcome to Your Media Vault</span>
             {% endif %}
           </h1>
 
           <!-- Meta Line 1: TYPE • STATUS • REWATCHES / EPISODES -->
           <div class="dango-meta-primary" id="dangoMetaPrimary">
-            <span id="dangoMetaType">{{ featured_log.media.media_type|upper|default:'ANIME' }}</span>
+            <span id="dangoMetaType">{{ featured_log.media.media_type|upper|default:'MEDIA' }}</span>
             <span class="dango-bullet">•</span>
             <span id="dangoMetaStatus">{{ featured_log.status|upper|default:'COMPLETED' }}</span>
             <span class="dango-bullet">•</span>
             <span id="dangoMetaEpisodes">{% if featured_log.rewatch_count %}{{ featured_log.rewatch_count }} REWATCH{{ featured_log.rewatch_count|pluralize:"ES" }}{% else %}COMPLETED{% endif %}</span>
           </div>
 
-          <!-- Meta Line 2: Genres / Genres / ★ Rate Pill (PURPLE, NO YELLOW) -->
+          <!-- Meta Line 2: Genres / Genres / ★ Rate Pill -->
           <div class="dango-meta-secondary">
             <span class="dango-genres-text" id="dangoGenresText">
               {% if featured_log and featured_log.media.genre %}
-                {% for g in featured_log.media.genre|slice:":3" %}{{ g|title }}{% if not forloop.last %} / {% endif %}{% endfor %} /
+                {% for g in featured_log.media.genre|slice:":3" %}{{ g|title }}  /  {% endfor %}
               {% else %}
-                Action / Adventure / Fantasy /
+                Action  /  Adventure  /  Fantasy  /  
               {% endif %}
             </span>
             <span class="dango-rate-pill" id="billboardRate">
               <span class="dango-star">★</span>
-              <strong id="dangoRateVal">{{ featured_log.personal_rate|default:'5.0' }}</strong>
+              <span id="dangoRateVal">{{ featured_log.personal_rate|default:'5.0' }}</span>
             </span>
           </div>
 
@@ -91,7 +91,7 @@
             {% if featured_log and featured_log.media.media_description %}
               {{ featured_log.media.media_description|truncatewords:36 }}
             {% else %}
-              Your personalized media catalog is ready. Track anime, manga, and movies, record your rewatch stats, and build your ultimate collection.
+              Your personalized media catalog is ready. Track anime, manga, movies, and novels, record your progress, and build your ultimate collection.
             {% endif %}
           </p>
 
@@ -200,7 +200,7 @@
           <svg class="dango-search-icon-svg" viewBox="0 0 512 512" width="14" height="14" fill="currentColor" aria-hidden="true">
             <path d="M505 442.7L405.3 343c-4.5-4.5-10.6-7-17-7H372c27.6-35.3 44-79.7 44-128C416 93.1 322.9 0 208 0S0 93.1 0 208s93.1 208 208 208c48.3 0 92.7-16.4 128-44v16.3c0 6.4 2.5 12.5 7 17l99.7 99.7c9.4 9.4 24.6 9.4 33.9 0l28.3-28.3c9.4-9.4 9.4-24.6.1-34zM208 336c-70.7 0-128-57.2-128-128 0-70.7 57.2-128 128-128 70.7 0 128 57.2 128 128 0 70.7-57.2 128-128 128z"/>
           </svg>
-          <input type="text" name="q" placeholder="Search anime..." class="dango-search-input" id="dangoSearchInput" autocomplete="off">
+          <input type="text" name="q" placeholder="Search titles..." class="dango-search-input" id="dangoSearchInput" autocomplete="off">
           <kbd class="dango-search-kbd">Ctrl K</kbd>
         </div>
       </form>
@@ -253,7 +253,7 @@
               <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#C084FC" stroke-width="2"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5Z"/><path d="M6 6h10"/><path d="M6 10h10"/></svg>
             </div>
             <h3 class="empty-title">Your library is currently empty</h3>
-            <p class="empty-sub">Search and add anime, manga, and movies from the catalog to build your collection.</p>
+            <p class="empty-sub">Search and add anime, manga, movies, and novels from the catalog to build your collection.</p>
             <a href="{% url 'library:add' %}" class="btn-pill-primary empty-add-cta">Search &amp; Add Title</a>
           </div>
         {% endif %}
@@ -317,7 +317,7 @@
   <footer class="dash-footer">
     <div class="footer-left">
       <span>© 2026 </span>
-      <span class="footer-brand">ReNote</span>
+      <span class="footer-brand">renote</span>
       <span class="footer-version">v2.0.0</span>
       <span class="footer-copy">Decide what to watch next. Made for myself 💗</span>
       <span class="footer-github-link"><a href="https://github.com/venzblanz" target="_blank" rel="noopener noreferrer">venzblanz</a></span>
@@ -341,12 +341,29 @@
     <div class="picker-sheet-header">
       <div class="sheet-header-text">
         <span class="sheet-eyebrow">Interactive Chooser</span>
-        <h2 class="sheet-title" id="pickerSheetTitle">Roll What to Watch</h2>
-        <p class="sheet-sub">Spin a random title from your saved collection</p>
+        <h2 class="sheet-title" id="pickerSheetTitle">Pick for Me</h2>
+        <p class="sheet-sub">Spin a random title from your saved library</p>
       </div>
       <button type="button" class="sheet-close-btn" id="closePickerBtn" aria-label="Close chooser">✕</button>
     </div>
 
+    <!-- 3D Card Deck / Shuffle Stage -->
+    <div class="picker-stage-wrap" id="pickerStageWrap">
+      <div class="picker-card-deck" id="pickerCardDeck">
+        <div class="picker-idle-state" id="pickerIdleState">
+          <div class="picker-idle-icon-wrap">
+            <svg class="picker-idle-svg" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+            </svg>
+          </div>
+          <span class="picker-idle-label">Ready to roll</span>
+          <p class="picker-idle-hint">Tap Roll to shuffle through your collection</p>
+        </div>
+        <div class="pick-live-result" id="modalPickResult"></div>
+      </div>
+    </div>
+
+    <!-- Filter chips -->
     <div class="picker-chips-section">
       <label class="picker-section-label">Format</label>
       <div class="picker-filter-chips" id="formatChips">
@@ -389,8 +406,6 @@
         <span>Roll Title</span>
       </button>
     </div>
-
-    <div class="pick-live-result" id="modalPickResult"></div>
   </div>
 </div>
 

@@ -2,12 +2,12 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <link rel="icon" type="image/gif" href="{% static 'images/renote_logo_icon.gif' %}">
-  <link rel="apple-touch-icon" href="{% static 'images/renote_logo_icon.gif' %}">
+  <link rel="icon" type="image/png" href="{% static 'images/renote_lotus_badge.png' %}?v=2">
+  <link rel="apple-touch-icon" href="{% static 'images/renote_lotus_badge.png' %}?v=2">
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>{{ folder.name }} — Folders — ReNote</title>
-  {% include 'shared/seo_meta.html' with meta_title=folder.name|add:" — Folders — ReNote" noindex=True %}
+  <title>{{ folder.name }} - Folders - renote</title>
+  {% include 'shared/seo_meta.html' with meta_title=folder.name|add:" - Folders - renote" noindex=True %}
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:ital,wght@0,300..800;1,300..800&display=swap" rel="stylesheet">
@@ -42,66 +42,33 @@
     </div>
   </div>
 
-  <!-- Cinematic Collection Banner (Instagram / Spotify Playlist Style) -->
-  <div class="folder-hero-banner">
-    <div class="folder-hero-cover-wrap">
+  <!-- Normal Clean Header matching Library -->
+  <header class="watchlist-header folder-watchlist-header">
+    <div class="watchlist-header-text">
+      <h1 class="watchlist-title">{{ folder.name }}</h1>
+      <p class="watchlist-subtitle">{% if folder.description %}{{ folder.description }}{% else %}Track and manage this collection · <span id="folderItemsCountBadge">{{ items|length }} title{{ items|length|pluralize }}</span>{% endif %}</p>
+    </div>
+    <div class="watchlist-header-actions folder-header-actions">
+      <button type="button" class="btn-auth btn-action-add-titles" id="btnOpenAddTitlesModal" title="Add titles from library">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="margin-right: 4px;"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        <span>Add Titles</span>
+      </button>
+
       {% if items %}
-        <div class="folder-hero-collage count-{{ items|slice:':4'|length }}">
-          {% for item in items|slice:":4" %}
-            <div class="folder-hero-thumb">
-              {% if item.library_log.media.media_image %}
-                <img src="{{ item.library_log.media.media_image }}" alt="{{ item.library_log.media.media_title }}" loading="lazy" onerror="this.onerror=null; this.src='{% static 'images/hero_character_purple.jpg' %}';">
-              {% else %}
-                <div class="preview-placeholder">★</div>
-              {% endif %}
-            </div>
-          {% endfor %}
-        </div>
-      {% else %}
-        <div class="folder-hero-empty-cover">
-          <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
-            <path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"></path>
+        <button type="button" class="btn-secondary btn-action-edit" id="btnToggleEditMode" title="Select titles to remove">
+          <svg class="edit-icon-svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right: 4px;">
+            <path d="M12 20h9"></path>
+            <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
           </svg>
-        </div>
-      {% endif %}
-    </div>
-
-    <div class="folder-hero-details">
-      <div class="folder-hero-tag-row">
-        <span class="collection-pill-tag">COLLECTION</span>
-        <span class="folder-badge-count" id="folderItemsCountBadge">{{ items|length }} title{{ items|length|pluralize }}</span>
-      </div>
-
-      <h1 class="page-title folder-view-title" id="folderTitleHeading">{{ folder.name }}</h1>
-
-      {% if folder.description %}
-        <p class="folder-view-description">{{ folder.description }}</p>
-      {% else %}
-        <p class="folder-view-description folder-desc-muted">Personal collection of saved anime, manga, and movies.</p>
+          <span id="btnEditLabel">Edit</span>
+        </button>
       {% endif %}
 
-      <div class="folder-hero-actions">
-        <button type="button" class="btn-auth btn-action-add-titles" id="btnOpenAddTitlesModal" title="Add titles from library">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14M5 12h14"/></svg>
-          <span>Add Titles</span>
-        </button>
-
-        {% if items %}
-          <button type="button" class="btn-secondary btn-action-edit" id="btnToggleEditMode" title="Select titles to remove">
-            <svg class="edit-icon-svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 20h9"></path>
-              <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
-            </svg>
-            <span id="btnEditLabel">Edit</span>
-          </button>
-        {% endif %}
-
-        <button type="button" class="btn-icon-danger" id="btnOpenDeleteFolderModal" title="Delete folder" aria-label="Delete folder">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
-        </button>
-      </div>
+      <button type="button" class="btn-icon-danger" id="btnOpenDeleteFolderModal" title="Delete collection" aria-label="Delete collection">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+      </button>
     </div>
-  </div>
+  </header>
 
   <!-- Multi-select Action Bar (Shown when Edit mode is active) -->
   <div class="multi-select-toolbar" id="multiSelectToolbar" hidden>
@@ -132,14 +99,124 @@
 
   <!-- Folder Titles Grid (Mobile-First 2-Column Responsive) -->
   {% if items %}
+    <!-- Dango Filter Controls: Status Pills on Left, Sort Select on Right -->
+    <div class="watchlist-controls">
+      <div class="watchlist-status-pills" id="watchlistStatusPills">
+        <button type="button" class="watchlist-status-btn active" data-status="all">All</button>
+        <button type="button" class="watchlist-status-btn" data-status="in_progress">Watching</button>
+        <button type="button" class="watchlist-status-btn" data-status="completed">Completed</button>
+        <button type="button" class="watchlist-status-btn" data-status="on hold">On-Hold</button>
+        <button type="button" class="watchlist-status-btn" data-status="dropped">Dropped</button>
+        <button type="button" class="watchlist-status-btn" data-status="planned">Planned</button>
+      </div>
+      <div class="watchlist-sort-wrapper">
+        <select id="watchlistSortSelect" class="watchlist-sort-select" aria-label="Sort collection">
+          <option value="last_added">Recently Added</option>
+          <option value="rating_desc">Rating (High-Low)</option>
+          <option value="rating_asc">Rating (Low-High)</option>
+          <option value="name_asc">Name (A-Z)</option>
+          <option value="name_desc">Name (Z-A)</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="watchlist-filter-container">
+      <div class="watchlist-search-row">
+        <div class="watchlist-search-input-wrap">
+          <svg class="dango-search-icon-svg watchlist-search-icon" viewBox="0 0 512 512" width="16" height="16" fill="currentColor" aria-hidden="true">
+            <path d="M505 442.7L405.3 343c-4.5-4.5-10.6-7-17-7H372c27.6-35.3 44-79.7 44-128C416 93.1 322.9 0 208 0S0 93.1 0 208s93.1 208 208 208c48.3 0 92.7-16.4 128-44v16.3c0 6.4 2.5 12.5 7 17l99.7 99.7c9.4 9.4 24.6 9.4 33.9 0l28.3-28.3c9.4-9.4 9.4-24.6.1-34zM208 336c-70.7 0-128-57.2-128-128 0-70.7 57.2-128 128-128 70.7 0 128 57.2 128 128 0 70.7-57.2 128-128 128z"/>
+          </svg>
+          <input type="text"
+                 id="watchlistSearchInput"
+                 class="watchlist-search-input"
+                 placeholder="Search titles in this collection..."
+                 autocomplete="off">
+          <button type="button" class="watchlist-search-clear" id="watchlistSearchClearBtn" aria-label="Clear search" hidden>✕</button>
+        </div>
+        <div class="watchlist-search-actions">
+          <button type="button" id="watchlistSearchBtn" class="watchlist-search-btn">Search</button>
+          <button type="button" id="filterToggleBtn" class="watchlist-filter-toggle-btn" aria-expanded="false">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
+            </svg>
+            <span>Filters</span>
+            <svg class="toggle-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Collapsible Advanced Filters Drawer -->
+      <div class="watchlist-advanced-filters" id="advancedFilters">
+        <div class="watchlist-filter-divider"></div>
+        <div class="watchlist-filter-grid">
+          <div class="watchlist-filter-item">
+            <label for="filterTypeSelect">Type</label>
+            <select id="filterTypeSelect">
+              <option value="all">All Types</option>
+              <option value="anime">Anime</option>
+              <option value="manga">Manga</option>
+              <option value="movie">Movie</option>
+              <option value="novel">Novel</option>
+            </select>
+          </div>
+          <div class="watchlist-filter-item">
+            <label for="filterSeasonSelect">Season</label>
+            <select id="filterSeasonSelect">
+              <option value="all">All Seasons</option>
+              <option value="winter">Winter</option>
+              <option value="spring">Spring</option>
+              <option value="summer">Summer</option>
+              <option value="fall">Fall</option>
+            </select>
+          </div>
+          <div class="watchlist-filter-item">
+            <label for="filterYearSelect">Year</label>
+            <select id="filterYearSelect">
+              <option value="all">All Years</option>
+              <option value="2026">2026</option>
+              <option value="2025">2025</option>
+              <option value="2024">2024</option>
+              <option value="2023">2023</option>
+              <option value="2022">2022</option>
+              <option value="2021">2021</option>
+              <option value="2020">2020</option>
+              <option value="older">Older</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="watchlist-genre-section">
+          <label class="watchlist-genre-label">Genres</label>
+          <div class="watchlist-genre-container" id="watchlistGenreContainer">
+            {% for g in media_genres.all %}
+              <button type="button" class="watchlist-genre-btn" data-genre="{{ g|lower }}">{{ g }}</button>
+            {% endfor %}
+          </div>
+        </div>
+
+        <div class="watchlist-filter-actions">
+          <button type="button" id="resetFiltersBtn" class="watchlist-reset-btn">Reset All</button>
+          <button type="button" id="applyFiltersBtn" class="watchlist-apply-btn">Apply Filters</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- No matching titles notification -->
+    <p class="watchlist-no-matches" id="folderNoMatches" style="display: none; padding: 24px; text-align: center; color: var(--dim); background: rgba(255, 255, 255, 0.03); border-radius: 12px; margin-bottom: 24px; border: 1px solid rgba(255, 255, 255, 0.06);">No titles found matching the selected filters.</p>
+
     <div class="library-grid folder-items-grid" id="folderItemsGrid">
       {% for item in items %}
         <div class="media-card folder-item-card"
              data-item-id="{{ item.id }}"
              data-media-id="{{ item.library_log.media.id }}"
-             data-title="{{ item.library_log.media.media_title|lower }}"
+             data-title="{{ item.library_log.media.media_title }}"
              data-type="{{ item.library_log.media.media_type|lower }}"
-             data-status="{{ item.library_log.status|lower }}">
+             data-status="{{ item.library_log.status|lower }}"
+             data-season="{{ item.library_log.media.release_season }}"
+             data-genres="{% if item.library_log.media.genre %}{% for g in item.library_log.media.genre %}{{ g|lower }},{% endfor %}{% endif %}"
+             data-rate="{{ item.library_log.personal_rate|default:0 }}"
+             data-date="{{ item.added_at|date:'U'|default:0 }}"
+             data-year="{% if item.library_log.media.media_release_date %}{{ item.library_log.media.media_release_date|date:'Y' }}{% endif %}">
 
           <!-- Checkbox overlay for multi-select edit mode -->
           <div class="card-select-overlay" aria-hidden="true">
@@ -206,7 +283,7 @@
         </svg>
       </div>
       <h2 class="empty-state-title">This Collection is Empty</h2>
-      <p class="empty-state-desc">Organize your anime, manga, and movies by adding them from your personal library.</p>
+      <p class="empty-state-desc">Organize your anime, manga, movies, and novels by adding them from your personal library.</p>
       <button type="button" class="btn-auth btn-add-titles-trigger" id="btnOpenAddTitlesModalEmpty">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14M5 12h14"/></svg>
         <span>Add Titles from Library</span>
@@ -315,6 +392,7 @@
   <span>Back to top</span>
 </button>
 
+<script id="mediaGenresData" type="application/json">{{ media_genres_json|safe }}</script>
 <script src="{% static 'js/library/folders.js' %}?v={% now 'U' %}"></script>
 {% include 'shared/mobile_nav.html' with active_nav='folders' %}
 

@@ -11,7 +11,7 @@ from urllib3.util import Retry
 
 logger = logging.getLogger(__name__)
 
-USER_AGENT = "ReNote/1.0 (+https://renote.app; anime-media-tracker)"
+USER_AGENT = "renote/1.0 (+https://renote.app; anime-media-tracker)"
 DEFAULT_TIMEOUT = (3.0, 5.0)  # (connect_timeout, read_timeout) in seconds
 
 def _get_http_session():

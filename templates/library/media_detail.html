@@ -2,12 +2,12 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <link rel="icon" type="image/gif" href="{% static 'images/renote_logo_icon.gif' %}">
-  <link rel="apple-touch-icon" href="{% static 'images/renote_logo_icon.gif' %}">
+  <link rel="icon" type="image/png" href="{% static 'images/renote_lotus_badge.png' %}?v=2">
+  <link rel="apple-touch-icon" href="{% static 'images/renote_lotus_badge.png' %}?v=2">
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>{{ media.media_title }} — ReNote</title>
-  {% include 'shared/seo_meta.html' with meta_title=media.media_title|add:" — ReNote" meta_description=media.media_description|truncatewords:25 meta_image=media.media_image og_type="video.other" %}
+  <title>{{ media.media_title }} - renote</title>
+  {% include 'shared/seo_meta.html' with meta_title=media.media_title|add:" - renote" meta_description=media.media_description|truncatewords:25 meta_image=media.media_image og_type="video.other" %}
   <link rel="stylesheet" href="{% static 'css/shared/base.css' %}?v={% now 'U' %}">
   <link rel="stylesheet" href="{% static 'css/library/library.css' %}">
   <link rel="stylesheet" href="{% static 'css/library/media_detail.css' %}?v={% now 'U' %}">

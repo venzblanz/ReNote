@@ -1,3 +1,4 @@
+// c:\Users\venzv\OneDrive\Desktop\ReNote\static\js\library\library.js
 
 document.addEventListener("click", (e) => {
   if (e.target.closest(".dash-nav-links a")) {
@@ -43,70 +44,114 @@ if (document.readyState === "loading") {
   initBackToTop();
 }
 
-(function initLibraryFilters() {
-  const filterTabs = document.getElementById("filterTabs");
+(function initDangoWatchlist() {
   const libraryGrid = document.getElementById("libraryGrid");
-  const statusFilterSelect = document.getElementById("statusFilterSelect");
-  const genreFilterSelect = document.getElementById("genreFilterSelect");
-  const genreChipsRow = document.getElementById("genreChipsRow");
   const noMatchState = document.getElementById("noMatchState");
-  const mediaGenresDataEl = document.getElementById("mediaGenresData");
-  const librarySearchInput = document.getElementById("librarySearchInput");
-  const librarySearchClearBtn = document.getElementById("librarySearchClearBtn");
+  if (!libraryGrid) return;
 
-  if (!filterTabs || !libraryGrid) return;
+  // Header and controls
+  const statusPillsContainer = document.getElementById("watchlistStatusPills");
+  const sortSelect = document.getElementById("watchlistSortSelect");
 
-  let mediaGenres = {};
-  if (mediaGenresDataEl) {
-    try {
-      mediaGenres = JSON.parse(mediaGenresDataEl.textContent || "{}");
-    } catch (e) {
-      console.warn("Failed to parse media genres", e);
-    }
-  }
+  // Search and Drawer Toggle
+  const searchInput = document.getElementById("watchlistSearchInput");
+  const searchBtn = document.getElementById("watchlistSearchBtn");
+  const searchClearBtn = document.getElementById("watchlistSearchClearBtn");
+  const filterToggleBtn = document.getElementById("filterToggleBtn");
+  const advancedFilters = document.getElementById("advancedFilters");
 
-  const STATUS_OPTIONS = {
-    all: [
-      { value: "all", label: "All Statuses" },
-      { value: "in_progress", label: "Watching / Reading" },
-      { value: "planned", label: "Plan to Watch / Read" },
-      { value: "completed", label: "Completed" },
-      { value: "on hold", label: "On Hold" },
-      { value: "dropped", label: "Dropped" },
-    ],
-    watch: [
-      { value: "all", label: "All Statuses" },
-      { value: "watching", label: "Watching" },
-      { value: "plan to watch", label: "Plan to Watch" },
-      { value: "completed", label: "Completed" },
-      { value: "on hold", label: "On Hold" },
-      { value: "dropped", label: "Dropped" },
-    ],
-    read: [
-      { value: "all", label: "All Statuses" },
-      { value: "reading", label: "Reading" },
-      { value: "plan to read", label: "Plan to Read" },
-      { value: "completed", label: "Completed" },
-      { value: "on hold", label: "On Hold" },
-      { value: "dropped", label: "Dropped" },
-    ],
-  };
+  // Advanced Filters
+  const filterTypeSelect = document.getElementById("filterTypeSelect");
+  const filterSeasonSelect = document.getElementById("filterSeasonSelect");
+  const filterYearSelect = document.getElementById("filterYearSelect");
+  const genreContainer = document.getElementById("watchlistGenreContainer");
+  const resetFiltersBtn = document.getElementById("resetFiltersBtn");
+  const applyFiltersBtn = document.getElementById("applyFiltersBtn");
 
   const LIBRARY_SCROLL_KEY = "renote:libraryScroll";
-  let currentType = "all";
-  let currentGenre = "all";
+
   let currentStatus = "all";
+  let currentSort = "last_added";
   let currentSearch = "";
+  let currentType = "all";
+  let currentSeason = "all";
+  let currentYear = "all";
+  let selectedGenres = new Set();
 
   function normalizeSearch(str) {
     return (str || "").toLowerCase().replace(/[^a-z0-9]/g, "");
   }
 
+  // Toggle Filters Drawer
+  if (filterToggleBtn && advancedFilters) {
+    filterToggleBtn.addEventListener("click", () => {
+      const isExpanded = advancedFilters.classList.toggle("show");
+      filterToggleBtn.classList.toggle("active", isExpanded);
+      filterToggleBtn.setAttribute("aria-expanded", isExpanded ? "true" : "false");
+    });
+  }
+
+  // Sort Cards in DOM
+  function sortLibraryCards(sortBy) {
+    const cards = Array.from(libraryGrid.querySelectorAll(".media-card"));
+    if (cards.length === 0) return;
+
+    cards.sort((a, b) => {
+      if (sortBy === "rating_desc") {
+        const rateA = parseFloat(a.dataset.rate) || 0;
+        const rateB = parseFloat(b.dataset.rate) || 0;
+        return rateB - rateA;
+      } else if (sortBy === "rating_asc") {
+        const rateA = parseFloat(a.dataset.rate) || 0;
+        const rateB = parseFloat(b.dataset.rate) || 0;
+        return rateA - rateB;
+      } else if (sortBy === "name_asc") {
+        const titleA = (a.dataset.title || "").toLowerCase();
+        const titleB = (b.dataset.title || "").toLowerCase();
+        return titleA.localeCompare(titleB);
+      } else if (sortBy === "name_desc") {
+        const titleA = (a.dataset.title || "").toLowerCase();
+        const titleB = (b.dataset.title || "").toLowerCase();
+        return titleB.localeCompare(titleA);
+      } else {
+        // default: last_added
+        const dateA = parseInt(a.dataset.date, 10) || 0;
+        const dateB = parseInt(b.dataset.date, 10) || 0;
+        return dateB - dateA;
+      }
+    });
+
+    cards.forEach((card) => libraryGrid.appendChild(card));
+  }
+
+  function statusMatchesCard(cardStatus) {
+    if (currentStatus === "all") return true;
+    if (currentStatus === "in_progress") {
+      return cardStatus === "watching" || cardStatus === "reading" || cardStatus === "in_progress";
+    }
+    if (currentStatus === "planned") {
+      return cardStatus === "plan to watch" || cardStatus === "plan to read" || cardStatus === "planned";
+    }
+    if (currentStatus === "completed") {
+      return cardStatus === "completed";
+    }
+    if (currentStatus === "on hold") {
+      return cardStatus === "on hold" || cardStatus === "on-hold";
+    }
+    if (currentStatus === "dropped") {
+      return cardStatus === "dropped";
+    }
+    return cardStatus === currentStatus;
+  }
+
   function buildLibraryReturnUrl() {
     const params = new URLSearchParams();
-    if (currentType && currentType !== "all") params.set("tab", currentType);
     if (currentStatus && currentStatus !== "all") params.set("status", currentStatus);
-    if (currentGenre && currentGenre !== "all") params.set("genre", currentGenre);
+    if (currentType && currentType !== "all") params.set("type", currentType);
+    if (currentSeason && currentSeason !== "all") params.set("season", currentSeason);
+    if (currentYear && currentYear !== "all") params.set("year", currentYear);
+    if (currentSort && currentSort !== "last_added") params.set("sort", currentSort);
+    if (selectedGenres.size > 0) params.set("genres", Array.from(selectedGenres).join(","));
     if (currentSearch && currentSearch.trim()) params.set("q", currentSearch.trim());
     const query = params.toString();
     const basePath = window.location.pathname || "/library/";
@@ -116,11 +161,7 @@ if (document.readyState === "loading") {
   function syncUrlAndCardLinks() {
     const returnUrl = buildLibraryReturnUrl();
     if (window.history && typeof window.history.replaceState === "function") {
-      window.history.replaceState(
-        { tab: currentType, status: currentStatus, genre: currentGenre, q: currentSearch },
-        "",
-        returnUrl
-      );
+      window.history.replaceState(null, "", returnUrl);
     }
 
     const basePath = window.location.pathname || "/library/";
@@ -138,101 +179,12 @@ if (document.readyState === "loading") {
     });
   }
 
-  function getStatusGroup(mediaType) {
-    if (mediaType === "all") return "all";
-    if (mediaType === "manga" || mediaType === "novel" || mediaType === "light novel") {
-      return "read";
-    }
-    return "watch";
-  }
-
-  function normalizeStatusForType(statusVal, mediaType) {
-    const val = (statusVal || "all").toLowerCase().trim();
-    const group = getStatusGroup(mediaType);
-
-    let mapped = val;
-    if (group === "all") {
-      if (val === "watching" || val === "reading") mapped = "in_progress";
-      else if (val === "plan to watch" || val === "plan to read") mapped = "planned";
-    } else if (group === "watch") {
-      if (val === "in_progress" || val === "reading") mapped = "watching";
-      else if (val === "planned" || val === "plan to read") mapped = "plan to watch";
-    } else if (group === "read") {
-      if (val === "in_progress" || val === "watching") mapped = "reading";
-      else if (val === "planned" || val === "plan to watch") mapped = "plan to read";
-    }
-
-    const validValues = STATUS_OPTIONS[group].map((opt) => opt.value);
-    return validValues.includes(mapped) ? mapped : "all";
-  }
-
-  function updateStatusControls(mediaType) {
-    if (!statusFilterSelect) return;
-
-    const group = getStatusGroup(mediaType);
-    const optionsList = STATUS_OPTIONS[group] || STATUS_OPTIONS.all;
-    currentStatus = normalizeStatusForType(currentStatus, mediaType);
-
-    statusFilterSelect.innerHTML = "";
-    optionsList.forEach((item) => {
-      const opt = document.createElement("option");
-      opt.value = item.value;
-      opt.textContent = item.label;
-      if (item.value === currentStatus) {
-        opt.selected = true;
-      }
-      statusFilterSelect.appendChild(opt);
-    });
-    statusFilterSelect.value = currentStatus;
-  }
-
-  function updateGenreControls(mediaType) {
-    const genresList = mediaGenres[mediaType] || mediaGenres["all"] || [];
-
-    if (genreFilterSelect) {
-      genreFilterSelect.innerHTML = '<option value="all">All Genres</option>';
-      genresList.forEach((g) => {
-        const opt = document.createElement("option");
-        opt.value = g.toLowerCase();
-        opt.textContent = g;
-        if (opt.value === currentGenre) {
-          opt.selected = true;
-        }
-        genreFilterSelect.appendChild(opt);
-      });
-      
-      const hasGenre = currentGenre === "all" || genresList.some((g) => g.toLowerCase() === currentGenre);
-      if (!hasGenre) {
-        currentGenre = "all";
-        genreFilterSelect.value = "all";
-      }
-    }
-
-    if (genreChipsRow) {
-      genreChipsRow.innerHTML = '<button type="button" class="genre-chip active" data-genre="all">All</button>';
-      genresList.forEach((g) => {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = `genre-chip ${g.toLowerCase() === currentGenre ? "active" : ""}`;
-        btn.dataset.genre = g.toLowerCase();
-        btn.textContent = g;
-        genreChipsRow.appendChild(btn);
-      });
-    }
-  }
-
-  function statusMatchesCard(cardStatus) {
-    if (currentStatus === "all") return true;
-    if (currentStatus === "in_progress") {
-      return cardStatus === "watching" || cardStatus === "reading";
-    }
-    if (currentStatus === "planned") {
-      return cardStatus === "plan to watch" || cardStatus === "plan to read";
-    }
-    return cardStatus === currentStatus;
-  }
-
   function applyFilters() {
+    if (filterSeasonSelect) currentSeason = filterSeasonSelect.value.toLowerCase();
+    if (filterTypeSelect) currentType = filterTypeSelect.value.toLowerCase();
+    if (filterYearSelect) currentYear = filterYearSelect.value;
+    if (searchInput) currentSearch = searchInput.value;
+
     const cards = libraryGrid.querySelectorAll(".media-card");
     let matchCount = 0;
     const query = currentSearch.trim().toLowerCase();
@@ -241,23 +193,46 @@ if (document.readyState === "loading") {
     cards.forEach((card) => {
       const cardType = (card.dataset.type || "").toLowerCase().trim();
       const cardStatus = (card.dataset.status || "").toLowerCase().trim();
-      const cardGenresRaw = (card.dataset.genres || "").toLowerCase();
+      const cardYear = (card.dataset.year || "").trim();
       const cardTitle = (card.dataset.title || card.querySelector(".card-title")?.textContent || "").toLowerCase().trim();
       const cardTitleClean = normalizeSearch(cardTitle);
-      
-      const cardGenres = cardGenresRaw
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean);
 
-      const typeMatches = currentType === "all" || cardType === currentType;
+      const cardGenresRaw = (card.dataset.genres || "").toLowerCase();
+      const cardGenres = cardGenresRaw.split(",").map((s) => s.trim()).filter(Boolean);
+
+      // Status Match
       const statusMatches = statusMatchesCard(cardStatus);
-      const genreMatches =
-        currentGenre === "all" ||
-        cardGenres.some((cg) => cg === currentGenre || cg.includes(currentGenre) || currentGenre.includes(cg));
+
+      // Type Match
+      const typeMatches = currentType === "all" || cardType === currentType;
+
+      // Season Match
+      const cardSeason = (card.dataset.season || "").toLowerCase().trim();
+      const seasonMatches = currentSeason === "all" || cardSeason === currentSeason;
+
+      // Year Match
+      let yearMatches = true;
+      if (currentYear !== "all") {
+        if (currentYear === "older") {
+          const y = parseInt(cardYear, 10);
+          yearMatches = !isNaN(y) && y < 2020;
+        } else {
+          yearMatches = cardYear === currentYear;
+        }
+      }
+
+      // Genre Match
+      let genreMatches = true;
+      if (selectedGenres.size > 0) {
+        genreMatches = Array.from(selectedGenres).every((g) =>
+          cardGenres.some((cg) => cg === g || cg.includes(g) || g.includes(cg))
+        );
+      }
+
+      // Search Query Match
       const searchMatches = !query || cardTitle.includes(query) || cardTitleClean.includes(queryClean);
 
-      const isVisible = typeMatches && statusMatches && genreMatches && searchMatches;
+      const isVisible = statusMatches && typeMatches && seasonMatches && yearMatches && genreMatches && searchMatches;
       card.style.display = isVisible ? "" : "none";
       if (isVisible) matchCount++;
     });
@@ -278,110 +253,153 @@ if (document.readyState === "loading") {
     syncUrlAndCardLinks();
   }
 
-  function setLibrarySearch(searchVal) {
-    currentSearch = searchVal || "";
-
-    if (librarySearchInput && librarySearchInput.value !== currentSearch) {
-      librarySearchInput.value = currentSearch;
-    }
-
-    if (librarySearchClearBtn) {
-      librarySearchClearBtn.hidden = !currentSearch.trim();
-    }
-
-    applyFilters();
-  }
-
-  function setLibraryTab(typeVal) {
-    currentType = (typeVal || "all").toLowerCase().trim();
-
-    filterTabs.querySelectorAll(".tab").forEach((tab) => {
-      tab.classList.toggle("active", (tab.dataset.filter || "").toLowerCase() === currentType);
+  // Status Pills Click
+  if (statusPillsContainer) {
+    statusPillsContainer.addEventListener("click", (e) => {
+      const btn = e.target.closest(".watchlist-status-btn");
+      if (!btn) return;
+      statusPillsContainer.querySelectorAll(".watchlist-status-btn").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      currentStatus = (btn.dataset.status || "all").toLowerCase();
+      applyFilters();
     });
-
-    updateStatusControls(currentType);
-    updateGenreControls(currentType);
-
-    applyFilters();
   }
 
-  function setLibraryStatus(statusVal) {
-    currentStatus = normalizeStatusForType(statusVal, currentType);
-
-    if (statusFilterSelect) {
-      statusFilterSelect.value = currentStatus;
-    }
-
-    applyFilters();
+  // Sort Select Change
+  if (sortSelect) {
+    sortSelect.addEventListener("change", () => {
+      currentSort = sortSelect.value;
+      sortLibraryCards(currentSort);
+      syncUrlAndCardLinks();
+    });
   }
 
-  function setLibraryGenre(genreVal) {
-    currentGenre = (genreVal || "all").toLowerCase().trim();
-
-    if (genreFilterSelect) {
-      genreFilterSelect.value = currentGenre;
-    }
-
-    if (genreChipsRow) {
-      genreChipsRow.querySelectorAll(".genre-chip").forEach((chip) => {
-        chip.classList.toggle("active", (chip.dataset.genre || "").toLowerCase() === currentGenre);
-      });
-    }
-
-    applyFilters();
-  }
-
-  if (librarySearchInput) {
-    librarySearchInput.addEventListener("input", () => {
-      currentSearch = librarySearchInput.value;
-      if (librarySearchClearBtn) {
-        librarySearchClearBtn.hidden = !currentSearch.trim();
+  // Search Input & Clear
+  if (searchInput) {
+    searchInput.addEventListener("input", () => {
+      currentSearch = searchInput.value;
+      if (searchClearBtn) {
+        searchClearBtn.hidden = !currentSearch.trim();
       }
       applyFilters();
     });
 
-    librarySearchInput.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") {
-        setLibrarySearch("");
+    searchInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        applyFilters();
+      } else if (e.key === "Escape") {
+        searchInput.value = "";
+        currentSearch = "";
+        if (searchClearBtn) searchClearBtn.hidden = true;
+        applyFilters();
       }
     });
   }
 
-  if (librarySearchClearBtn) {
-    librarySearchClearBtn.addEventListener("click", () => {
-      setLibrarySearch("");
-      if (librarySearchInput) {
-        librarySearchInput.focus();
+  if (searchBtn) {
+    searchBtn.addEventListener("click", () => {
+      applyFilters();
+    });
+  }
+
+  if (searchClearBtn) {
+    searchClearBtn.addEventListener("click", () => {
+      if (searchInput) {
+        searchInput.value = "";
+        searchInput.focus();
       }
+      currentSearch = "";
+      searchClearBtn.hidden = true;
+      applyFilters();
     });
   }
 
-  filterTabs.addEventListener("click", (e) => {
-    const btn = e.target.closest(".tab");
-    if (!btn) return;
-    setLibraryTab(btn.dataset.filter);
-  });
-
-  if (statusFilterSelect) {
-    statusFilterSelect.addEventListener("change", () => {
-      setLibraryStatus(statusFilterSelect.value);
+  // Type Dropdown Change
+  if (filterTypeSelect) {
+    filterTypeSelect.addEventListener("change", () => {
+      currentType = filterTypeSelect.value.toLowerCase();
+      applyFilters();
     });
   }
 
-  if (genreFilterSelect) {
-    genreFilterSelect.addEventListener("change", () => {
-      setLibraryGenre(genreFilterSelect.value);
+  // Season Dropdown Change
+  if (filterSeasonSelect) {
+    filterSeasonSelect.addEventListener("change", () => {
+      currentSeason = filterSeasonSelect.value.toLowerCase();
+      applyFilters();
     });
   }
 
-  if (genreChipsRow) {
-    genreChipsRow.addEventListener("click", (e) => {
-      const chip = e.target.closest(".genre-chip");
-      if (!chip) return;
-      setLibraryGenre(chip.dataset.genre);
+  // Year Dropdown Change
+  if (filterYearSelect) {
+    filterYearSelect.addEventListener("change", () => {
+      currentYear = filterYearSelect.value;
+      applyFilters();
     });
   }
 
+  // Genre Chips Click
+  if (genreContainer) {
+    genreContainer.addEventListener("click", (e) => {
+      const btn = e.target.closest(".watchlist-genre-btn");
+      if (!btn) return;
+      const g = (btn.dataset.genre || "").toLowerCase();
+      if (selectedGenres.has(g)) {
+        selectedGenres.delete(g);
+        btn.classList.remove("active");
+      } else {
+        selectedGenres.add(g);
+        btn.classList.add("active");
+      }
+      applyFilters();
+    });
+  }
+
+  // Reset All Button
+  if (resetFiltersBtn) {
+    resetFiltersBtn.addEventListener("click", () => {
+      currentStatus = "all";
+      if (statusPillsContainer) {
+        statusPillsContainer.querySelectorAll(".watchlist-status-btn").forEach((b) => {
+          b.classList.toggle("active", b.dataset.status === "all");
+        });
+      }
+
+      currentType = "all";
+      if (filterTypeSelect) filterTypeSelect.value = "all";
+
+      currentSeason = "all";
+      if (filterSeasonSelect) filterSeasonSelect.value = "all";
+
+      currentYear = "all";
+      if (filterYearSelect) filterYearSelect.value = "all";
+
+      currentSearch = "";
+      if (searchInput) searchInput.value = "";
+      if (searchClearBtn) searchClearBtn.hidden = true;
+
+      selectedGenres.clear();
+      if (genreContainer) {
+        genreContainer.querySelectorAll(".watchlist-genre-btn").forEach((b) => b.classList.remove("active"));
+      }
+
+      currentSort = "last_added";
+      if (sortSelect) sortSelect.value = "last_added";
+      sortLibraryCards("last_added");
+
+      applyFilters();
+    });
+  }
+
+  // Apply Filters Button
+  if (applyFiltersBtn) {
+    applyFiltersBtn.addEventListener("click", () => {
+      applyFilters();
+    });
+  }
+
+  // Track detail click for scroll preservation
   libraryGrid.addEventListener("click", (e) => {
     const link = e.target.closest(".card-cover-link, .card-title-link");
     if (!link) return;
@@ -393,28 +411,66 @@ if (document.readyState === "loading") {
     } catch (err) {}
   });
 
+  // Restore State from URL
   const urlParams = new URLSearchParams(window.location.search);
-  const initialTab = urlParams.get("tab") || urlParams.get("type") || urlParams.get("filter") || window.location.hash.replace("#", "");
-  const initialGenre = urlParams.get("genre");
   const initialStatus = urlParams.get("status");
+  const initialType = urlParams.get("type") || urlParams.get("tab");
+  const initialSeason = urlParams.get("season");
+  const initialYear = urlParams.get("year");
+  const initialSort = urlParams.get("sort");
+  const initialGenres = urlParams.get("genres");
   const initialSearch = urlParams.get("q") || "";
 
-  if (initialTab) {
-    setLibraryTab(initialTab);
-  }
   if (initialStatus) {
-    setLibraryStatus(initialStatus);
-  }
-  if (initialGenre) {
-    setLibraryGenre(initialGenre);
-  }
-  if (initialSearch) {
-    setLibrarySearch(initialSearch);
-  }
-  if (!initialTab && !initialStatus && !initialGenre && !initialSearch) {
-    syncUrlAndCardLinks();
+    currentStatus = initialStatus.toLowerCase();
+    if (statusPillsContainer) {
+      statusPillsContainer.querySelectorAll(".watchlist-status-btn").forEach((b) => {
+        b.classList.toggle("active", b.dataset.status.toLowerCase() === currentStatus);
+      });
+    }
   }
 
+  if (initialType && filterTypeSelect) {
+    currentType = initialType.toLowerCase();
+    filterTypeSelect.value = currentType;
+  }
+
+  if (initialSeason && filterSeasonSelect) {
+    currentSeason = initialSeason.toLowerCase();
+    filterSeasonSelect.value = currentSeason;
+  }
+
+  if (initialYear && filterYearSelect) {
+    currentYear = initialYear;
+    filterYearSelect.value = currentYear;
+  }
+
+  if (initialSort && sortSelect) {
+    currentSort = initialSort;
+    sortSelect.value = currentSort;
+  }
+
+  if (initialGenres && genreContainer) {
+    const gList = initialGenres.split(",").map((s) => s.trim().toLowerCase());
+    gList.forEach((g) => selectedGenres.add(g));
+    genreContainer.querySelectorAll(".watchlist-genre-btn").forEach((b) => {
+      b.classList.toggle("active", selectedGenres.has((b.dataset.genre || "").toLowerCase()));
+    });
+  }
+
+  if (initialSearch) {
+    currentSearch = initialSearch;
+    if (searchInput) searchInput.value = currentSearch;
+    if (searchClearBtn) searchClearBtn.hidden = !currentSearch.trim();
+  }
+
+  if (currentSort !== "last_added") {
+    sortLibraryCards(currentSort);
+  }
+
+  applyFilters();
+
+  // Scroll Restoration
   try {
     const rawScroll = sessionStorage.getItem(LIBRARY_SCROLL_KEY);
     if (rawScroll) {

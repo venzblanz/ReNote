@@ -28,11 +28,19 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   });
 
+  const pickerCardDeck = document.getElementById("pickerCardDeck");
+  const pickerIdleState = document.getElementById("pickerIdleState");
+
   function openModal() {
     if (pickerModal) {
       pickerModal.classList.add("open");
       document.body.classList.add("modal-open");
-      if (modalPickResult) modalPickResult.textContent = "";
+      if (pickerIdleState) pickerIdleState.style.display = "flex";
+      if (modalPickResult) {
+        modalPickResult.classList.remove("active");
+        modalPickResult.innerHTML = "";
+      }
+      if (pickerCardDeck) pickerCardDeck.classList.remove("is-shuffling");
     }
   }
 
@@ -101,8 +109,11 @@ document.addEventListener("DOMContentLoaded", () => {
   let spinTimer = null;
   if (spinPickBtn && modalPickResult) {
     spinPickBtn.addEventListener("click", () => {
-      clearInterval(spinTimer);
+      clearTimeout(spinTimer);
       const allUserItems = getUserLibraryItems();
+
+      if (pickerIdleState) pickerIdleState.style.display = "none";
+      modalPickResult.classList.add("active");
 
       if (allUserItems.length === 0) {
         modalPickResult.innerHTML = `
@@ -133,52 +144,67 @@ document.addEventListener("DOMContentLoaded", () => {
         return;
       }
 
-      modalPickResult.classList.add("is-spinning");
-      if (spinPickBtn) {
-        spinPickBtn.classList.add("is-rolling");
-        spinPickBtn.disabled = true;
-      }
+      if (pickerCardDeck) pickerCardDeck.classList.add("is-shuffling");
+      spinPickBtn.classList.add("is-rolling");
+      spinPickBtn.disabled = true;
+
       const chosen = pool[Math.floor(Math.random() * pool.length)];
       let ticks = 0;
+      const totalTicks = 16;
+      let delay = 50;
 
-      spinTimer = setInterval(() => {
+      function runShuffleTick() {
         const temp = pool[Math.floor(Math.random() * pool.length)];
-        modalPickResult.textContent = `Rolling: ${temp.title} (${temp.type})…`;
+        const safeTitle = escapeHtml(temp.title);
+        const safeType = escapeHtml(temp.type);
+        const safeStatus = escapeHtml(temp.status || "In Library");
+
+        modalPickResult.innerHTML = `
+          <div class="shuffling-card-view">
+            ${temp.img ? `<img src="${temp.img}" alt="${safeTitle}" class="shuffle-card-cover">` : '<div class="shuffle-card-cover-placeholder">★</div>'}
+            <div class="shuffle-card-details">
+              <span class="shuffle-card-type">${safeType}</span>
+              <h4 class="shuffle-card-title">${safeTitle}</h4>
+              <span class="shuffle-card-status">${safeStatus}</span>
+            </div>
+          </div>
+        `;
+
         ticks++;
-        if (ticks > 8) {
-          clearInterval(spinTimer);
-          modalPickResult.classList.remove("is-spinning");
-          if (spinPickBtn) {
-            spinPickBtn.classList.remove("is-rolling");
-            spinPickBtn.disabled = false;
-          }
-          const safeTitle = escapeHtml(chosen.title);
-          const safeType = escapeHtml(chosen.type);
-          const safeStatus = escapeHtml(chosen.status || "In Library");
+        if (ticks >= totalTicks) {
+          // Final Winner Reveal
+          if (pickerCardDeck) pickerCardDeck.classList.remove("is-shuffling");
+          spinPickBtn.classList.remove("is-rolling");
+          spinPickBtn.disabled = false;
+
+          const chosenTitle = escapeHtml(chosen.title);
+          const chosenType = escapeHtml(chosen.type);
+          const chosenStatus = escapeHtml(chosen.status || "In Library");
           const detailUrl = chosen.url || "#";
 
           modalPickResult.innerHTML = `
-            <a href="${detailUrl}" class="pick-result-card" title="Open details for ${safeTitle}">
-              ${chosen.img ? `<img src="${chosen.img}" alt="${safeTitle}" class="pick-result-cover">` : '<div class="pick-result-cover placeholder">★</div>'}
-              <div class="pick-result-info">
-                <span class="pick-result-badge">SELECTED PICK</span>
-                <strong class="pick-result-title">${safeTitle}</strong>
-                <div class="pick-result-meta">
-                  <span class="pick-result-type">${safeType}</span>
-                  <span class="pick-result-dot">•</span>
-                  <span class="pick-result-status">${safeStatus}</span>
-                </div>
+            <div class="pick-winner-card">
+              ${chosen.img ? `<img src="${chosen.img}" alt="${chosenTitle}" class="shuffle-card-cover">` : '<div class="shuffle-card-cover-placeholder">★</div>'}
+              <div class="shuffle-card-details">
+                <span class="winner-badge-pill">Selected Pick</span>
+                <h4 class="shuffle-card-title">${chosenTitle}</h4>
+                <span class="shuffle-card-status">${chosenType} • ${chosenStatus}</span>
               </div>
-              <div class="pick-result-action">
-                <span class="btn-pick-open">
-                  <span>View</span>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
-                </span>
-              </div>
-            </a>
+              <a href="${detailUrl}" class="btn-open-winner" title="View details for ${chosenTitle}">
+                <span>View</span>
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m9 18 6-6-6-6"/></svg>
+              </a>
+            </div>
           `;
+        } else {
+          // Decelerate the shuffle as it nears the finish
+          if (ticks > 10) delay += 35;
+          else if (ticks > 6) delay += 15;
+          spinTimer = setTimeout(runShuffleTick, delay);
         }
-      }, 75);
+      }
+
+      runShuffleTick();
     });
   }
 
@@ -312,7 +338,7 @@ document.addEventListener("DOMContentLoaded", () => {
   let activeFavIndex = 0;
   let isAutoplayRunning = true;
   let autoplayTimer = null;
-  const ROTATE_INTERVAL = 7000;
+  const ROTATE_INTERVAL = 3500; // 3.5 seconds per card (3 to 4 seconds)
 
   function switchDangoFavorite(index, manual = false) {
     if (!topFavorites || topFavorites.length === 0) return;
@@ -373,7 +399,7 @@ document.addEventListener("DOMContentLoaded", () => {
       billboardPosterLink.href = fav.detail_url;
     }
     if (dangoPosterTag) {
-      dangoPosterTag.textContent = fav.type_upper || (fav.type || "ANIME").toUpperCase();
+      dangoPosterTag.textContent = fav.type_upper || (fav.type || "MEDIA").toUpperCase();
     }
     if (dangoPosterNum) {
       dangoPosterNum.textContent = String(index + 1).padStart(2, "0");
@@ -387,7 +413,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     // 7. Meta Line 1: TYPE • STATUS • REWATCHES
     if (dangoMetaType) {
-      dangoMetaType.textContent = fav.type_upper || (fav.type || "ANIME").toUpperCase();
+      dangoMetaType.textContent = fav.type_upper || (fav.type || "MEDIA").toUpperCase();
     }
     if (dangoMetaStatus) {
       dangoMetaStatus.textContent = fav.status_upper || (fav.status || "COMPLETED").toUpperCase();
@@ -400,9 +426,9 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     }
 
-    // 8. Meta Line 2: Genres & Purple Rating
+    // 8. Meta Line 2: Genres & Rating
     if (dangoGenresText) {
-      dangoGenresText.textContent = (fav.genres || "Action / Adventure") + " /";
+      dangoGenresText.textContent = (fav.genres || "Action / Adventure").replace(/\s*\/\s*/g, "  /  ") + "  /  ";
     }
     if (dangoRateVal) {
       dangoRateVal.textContent = fav.rate ? Number(fav.rate).toFixed(1) : "5.0";

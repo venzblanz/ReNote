@@ -3,132 +3,50 @@
   max-width: 1440px;
   width: 100%;
   margin: 0 auto;
-  padding: calc(64px + 24px) var(--gutter, 28px) 80px;
+  padding: calc(72px + 24px) var(--gutter, 28px) 80px;
   box-sizing: border-box;
 }
-.library-header {
+/* =============================================================================
+   Dango Watchlist Header & Actions
+   ============================================================================= */
+.watchlist-header {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 24px;
-  margin-bottom: 32px;
+  gap: 20px;
+  margin-bottom: 24px;
+  flex-wrap: wrap;
 }
-.library-title-group {
+
+.watchlist-header-text {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 4px;
 }
-.library-eyebrow-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+
+.watchlist-title {
+  font-family: var(--font-display);
+  font-size: clamp(1.8rem, 4vw, 2.4rem);
+  font-weight: 800;
+  color: #ffffff;
+  margin: 0;
+  letter-spacing: -0.025em;
+  line-height: 1.1;
 }
-.library-badge-pill {
-  font-size: 0.6875rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: #C084FC;
-  background: rgba(168, 85, 247, 0.12);
-  border: 1px solid rgba(168, 85, 247, 0.28);
-  padding: 3px 10px;
-  border-radius: 999px;
-  user-select: none;
-}
-.library-count-pill {
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
+
+.watchlist-subtitle {
   color: var(--dim, #a1a1aa);
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  padding: 3px 9px;
-  border-radius: 999px;
+  font-size: 0.95rem;
+  margin: 0;
+  font-weight: 500;
 }
-.library-header-actions {
+
+.watchlist-header-actions {
   display: flex;
   align-items: center;
   gap: 12px;
 }
-.library-search-bar {
-  position: relative;
-  display: flex;
-  align-items: center;
-  width: 230px;
-  height: 42px;
-  border-radius: var(--r-2);
-  background: var(--s2);
-  border: 1px solid var(--line-2);
-  transition:
-    background-color var(--t-micro) var(--ease),
-    border-color var(--t-fast) var(--ease),
-    box-shadow var(--t-fast) var(--ease),
-    width var(--t-fast) var(--ease);
-}
-.library-search-bar:hover {
-  background: var(--s3);
-  border-color: var(--accent-border);
-}
-.library-search-bar:focus-within {
-  background: var(--s3);
-  border-color: rgba(168, 85, 247, 0.75);
-  box-shadow: 0 0 0 3px rgba(168, 85, 247, 0.22), 0 0 24px rgba(168, 85, 247, 0.3);
-  width: 280px;
-  transform: translateY(-1px);
-}
-.library-search-icon {
-  position: absolute;
-  left: 14px;
-  color: var(--faint);
-  pointer-events: none;
-  flex-shrink: 0;
-  transition: color var(--t-micro) var(--ease);
-}
-.library-search-bar:focus-within .library-search-icon {
-  color: var(--p-300);
-}
-.library-search-input {
-  width: 100%;
-  height: 100%;
-  padding: 0 32px 0 38px;
-  border: none;
-  background: transparent;
-  color: var(--text);
-  font-family: var(--font-body);
-  font-size: 0.875rem;
-  letter-spacing: -0.01em;
-}
-.library-search-input:focus {
-  outline: none;
-}
-.library-search-input::placeholder {
-  color: var(--faint);
-}
-.library-search-clear {
-  position: absolute;
-  right: 10px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  border: none;
-  background: var(--s4);
-  color: var(--dim);
-  font-size: 0.75rem;
-  cursor: pointer;
-  padding: 0;
-  transition: background var(--t-fast) var(--ease), color var(--t-fast) var(--ease), transform var(--t-micro) var(--ease-spring);
-}
-.library-search-clear:hover {
-  background: var(--p-700);
-  color: #fff;
-  transform: scale(1.1);
-}
-.library-search-clear[hidden] {
-  display: none !important;
-}
+
 .btn-folders {
   display: inline-flex;
   align-items: center;
@@ -166,7 +84,406 @@
   transform: scale(1.08);
   color: var(--p-300);
 }
-.library-shell > .tabs { margin-bottom: 32px; }
+
+/* =============================================================================
+   Dango Watchlist Controls: Status Pills & Sort Select
+   ============================================================================= */
+.watchlist-controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 24px;
+  background: rgba(255, 255, 255, 0.03);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  padding: 12px 18px;
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.watchlist-status-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.watchlist-status-btn {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--dim, #a1a1aa);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 7px 16px;
+  border-radius: 9999px;
+  font-family: var(--font-display);
+  font-size: 0.84rem;
+  font-weight: 600;
+  transition: all 0.2s ease;
+  cursor: pointer;
+  user-select: none;
+}
+
+.watchlist-status-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.watchlist-status-btn.active {
+  background: #6d5dfc;
+  color: #ffffff;
+  border-color: #6d5dfc;
+  box-shadow: 0 4px 16px rgba(109, 93, 252, 0.45);
+}
+
+.watchlist-sort-wrapper {
+  display: flex;
+  align-items: center;
+}
+
+.watchlist-sort-select {
+  width: 180px;
+  height: 40px;
+  padding: 0 34px 0 14px;
+  background-color: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  color: #ffffff;
+  font-family: var(--font-display);
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%23a1a1aa' stroke-width='2' viewBox='0 0 12 12'%3E%3Cpolyline points='3 5 6 8 9 5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 1rem center;
+  transition: all 0.2s ease;
+}
+
+.watchlist-sort-select:hover {
+  background-color: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.watchlist-sort-select:focus {
+  outline: none;
+  border-color: #6d5dfc;
+  box-shadow: 0 0 0 3px rgba(109, 93, 252, 0.3);
+}
+
+/* =============================================================================
+   Dango Watchlist Filter Container
+   ============================================================================= */
+.watchlist-filter-container {
+  background: rgba(255, 255, 255, 0.03);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  padding: 16px 20px;
+  border-radius: 20px;
+  margin-bottom: 32px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.watchlist-search-row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.watchlist-search-input-wrap {
+  flex: 1;
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.watchlist-search-icon {
+  position: absolute;
+  left: 16px;
+  color: var(--dim, #a1a1aa);
+  pointer-events: none;
+  flex-shrink: 0;
+}
+
+.watchlist-search-input {
+  width: 100%;
+  height: 48px;
+  padding: 0 40px 0 46px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  color: #ffffff;
+  font-size: 0.92rem;
+  font-family: inherit;
+  transition: all 0.2s ease;
+}
+
+.watchlist-search-input:focus {
+  outline: none;
+  border-color: #6d5dfc;
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 0 0 3px rgba(109, 93, 252, 0.3);
+}
+
+.watchlist-search-input::placeholder {
+  color: rgba(255, 255, 255, 0.4);
+}
+
+.watchlist-search-clear {
+  position: absolute;
+  right: 14px;
+  background: rgba(255, 255, 255, 0.1);
+  border: none;
+  color: #fff;
+  border-radius: 50%;
+  width: 20px;
+  height: 20px;
+  font-size: 11px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+}
+
+.watchlist-search-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.watchlist-search-btn {
+  height: 48px;
+  padding: 0 28px;
+  background: #6d5dfc;
+  border: none;
+  border-radius: 12px;
+  color: #ffffff;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.9rem;
+  cursor: pointer;
+  box-shadow: 0 4px 16px rgba(109, 93, 252, 0.4);
+  transition: all 0.2s ease;
+}
+
+.watchlist-search-btn:hover {
+  background: #7c6dfd;
+  transform: translateY(-1px);
+}
+
+.watchlist-search-btn:active {
+  transform: scale(0.98);
+}
+
+.watchlist-filter-toggle-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 48px;
+  padding: 0 18px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  color: #ffffff;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 0.88rem;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.watchlist-filter-toggle-btn:hover {
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+.watchlist-filter-toggle-btn.active {
+  background: rgba(109, 93, 252, 0.18);
+  border-color: #6d5dfc;
+  color: #ffffff;
+}
+
+.watchlist-filter-toggle-btn .toggle-chevron {
+  transition: transform 0.25s ease;
+}
+
+.watchlist-filter-toggle-btn.active .toggle-chevron {
+  transform: rotate(180deg);
+}
+
+/* Collapsible Advanced Filters Drawer */
+.watchlist-advanced-filters {
+  max-height: 0;
+  overflow: hidden;
+  transition: max-height 0.35s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.3s ease, margin 0.3s ease;
+  opacity: 0;
+}
+
+.watchlist-advanced-filters.show {
+  max-height: 1000px;
+  opacity: 1;
+  margin-top: 18px;
+}
+
+.watchlist-filter-divider {
+  height: 1px;
+  background: rgba(255, 255, 255, 0.08);
+  margin-bottom: 20px;
+}
+
+.watchlist-filter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 18px;
+  margin-bottom: 24px;
+}
+
+.watchlist-filter-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.watchlist-filter-item label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--dim, #a1a1aa);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.watchlist-filter-item select {
+  height: 42px;
+  padding: 0 34px 0 14px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 0.86rem;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%23a1a1aa' stroke-width='2' viewBox='0 0 12 12'%3E%3Cpolyline points='3 5 6 8 9 5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 1rem center;
+  transition: all 0.2s ease;
+}
+
+.watchlist-filter-item select:hover {
+  background-color: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.watchlist-filter-item select:focus {
+  outline: none;
+  border-color: #6d5dfc;
+  box-shadow: 0 0 0 3px rgba(109, 93, 252, 0.3);
+}
+
+.watchlist-genre-section {
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  padding-top: 18px;
+  margin-bottom: 24px;
+}
+
+.watchlist-genre-label {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--dim, #a1a1aa);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-bottom: 12px;
+}
+
+.watchlist-genre-container {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.watchlist-genre-btn {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: var(--dim, #a1a1aa);
+  padding: 6px 14px;
+  border-radius: 9999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.watchlist-genre-btn:hover {
+  border-color: #6d5dfc;
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.watchlist-genre-btn.active {
+  background: #6d5dfc;
+  border-color: #6d5dfc;
+  color: #ffffff;
+  box-shadow: 0 2px 10px rgba(109, 93, 252, 0.4);
+}
+
+.watchlist-filter-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  padding-top: 18px;
+}
+
+.watchlist-reset-btn {
+  height: 40px;
+  padding: 0 20px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  color: #ffffff;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 0.86rem;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.watchlist-reset-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+.watchlist-apply-btn {
+  height: 40px;
+  padding: 0 24px;
+  background: #6d5dfc;
+  border: none;
+  border-radius: 10px;
+  color: #ffffff;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.86rem;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(109, 93, 252, 0.35);
+  transition: all 0.2s ease;
+}
+
+.watchlist-apply-btn:hover {
+  background: #7c6dfd;
+  transform: translateY(-1px);
+}
 
 .flash-message {
   margin: 0 0 20px;
@@ -304,211 +621,72 @@
   color: var(--p-400, #A855F7);
 }
 
-.library-filter-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 16px;
-  margin-bottom: 14px;
-}
-
-.library-dropdowns-group {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 14px;
-}
-
-.genre-filter-wrap {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.genre-filter-label {
-  font-family: var(--font-body);
-  font-size: 0.8125rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--dim);
-}
-
-.genre-select-wrap {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-}
-
-.genre-dropdown {
-  appearance: none;
-  -webkit-appearance: none;
-  height: 38px;
-  padding: 0 34px 0 14px;
-  border-radius: var(--r-2);
-  border: 1px solid var(--line-2);
-  background-color: var(--s2);
-  color: var(--text);
-  font-family: var(--font-body);
-  font-size: 0.875rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background-color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease);
-}
-
-.genre-dropdown:hover {
-  background-color: var(--s3);
-  border-color: rgba(168, 85, 247, 0.4);
-}
-
-.genre-dropdown:focus {
-  outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-glow);
-  background-color: var(--s3);
-}
-
-.select-chevron {
-  position: absolute;
-  right: 12px;
-  pointer-events: none;
-  color: var(--dim);
-  transition: transform var(--t-fast) var(--ease);
-}
-
-.genre-select-wrap:focus-within .select-chevron {
-  color: var(--accent-bright);
-}
-
-.genre-chips-container {
-  width: 100%;
-  margin-bottom: 28px;
-}
-
-.genre-chips-row {
-  display: flex;
-  gap: 8px;
-  overflow-x: auto;
-  overflow-y: hidden;
-  padding: 2px 2px 6px;
-  scrollbar-width: none !important;
-  -ms-overflow-style: none !important;
-  -webkit-overflow-scrolling: touch;
-}
-
-.genre-chips-row::-webkit-scrollbar {
-  display: none !important;
-  width: 0 !important;
-  height: 0 !important;
-}
-
-.genre-chip {
-  flex-shrink: 0;
-  height: 30px;
-  padding: 0 14px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(255, 255, 255, 0.03);
-  color: var(--dim);
-  font-family: var(--font-body);
-  font-size: 0.8125rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease, transform 0.15s ease, box-shadow 0.2s ease;
-}
-
-.genre-chip:hover {
-  color: #fff;
-  background: rgba(168, 85, 247, 0.12);
-  border-color: rgba(168, 85, 247, 0.35);
-  transform: translateY(-1px);
-}
-
-.genre-chip:active {
-  transform: scale(0.96);
-}
-
-.genre-chip.active {
-  background: linear-gradient(135deg, rgba(168, 85, 247, 0.28), rgba(124, 58, 237, 0.38));
-  border-color: rgba(168, 85, 247, 0.65);
-  color: #fff;
-  font-weight: 600;
-  box-shadow: 0 0 14px rgba(168, 85, 247, 0.32);
-}
-
-@media (max-width: 680px) {
+@media (max-width: 768px) {
   .library-shell {
-    padding: calc(58px + 16px) 14px 60px;
+    padding: calc(60px + 20px) 16px 90px;
   }
-  .library-header {
+  .watchlist-header {
     margin-bottom: 16px;
     flex-wrap: wrap;
     gap: 12px;
   }
-  .library-header-actions {
+  .watchlist-header-actions {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 10px;
     width: 100%;
   }
-  .library-search-bar {
-    grid-column: 1 / -1;
-    width: 100%;
-  }
-  .library-search-bar:focus-within {
-    width: 100%;
-  }
   .btn-folders,
-  .library-header-actions .btn-auth {
+  .watchlist-header-actions .btn-auth {
     width: 100%;
     justify-content: center;
   }
-  .page-title {
-    font-size: 1.65rem;
-  }
-  .library-filter-bar {
+  .watchlist-controls {
     flex-direction: column;
     align-items: stretch;
-    margin-bottom: 12px;
+    padding: 12px 14px;
     gap: 12px;
   }
-  .library-dropdowns-group {
-    flex-direction: column;
-    align-items: stretch;
-    width: 100%;
-    gap: 10px;
-  }
-  .genre-filter-wrap {
-    justify-content: space-between;
-    width: 100%;
-  }
-  .genre-filter-label {
-    min-width: 58px;
-  }
-  .genre-select-wrap {
-    flex: 1;
-  }
-  .genre-dropdown {
-    width: 100%;
-  }
-  .tabs {
-    width: 100%;
+  .watchlist-status-pills {
     overflow-x: auto;
-    overflow-y: hidden;
+    flex-wrap: nowrap;
+    padding-bottom: 4px;
     scrollbar-width: none;
     -webkit-overflow-scrolling: touch;
-    flex-wrap: nowrap;
-    padding-bottom: 2px;
   }
-  .tabs::-webkit-scrollbar {
+  .watchlist-status-pills::-webkit-scrollbar {
     display: none;
   }
-  .tab {
+  .watchlist-status-btn {
     flex-shrink: 0;
   }
-  .genre-chips-container {
-    margin-bottom: 16px;
+  .watchlist-sort-wrapper,
+  .watchlist-sort-select {
+    width: 100%;
+  }
+  .watchlist-filter-container {
+    padding: 14px;
+    margin-bottom: 24px;
+  }
+  .watchlist-search-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .watchlist-search-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    width: 100%;
+  }
+  .watchlist-search-btn,
+  .watchlist-filter-toggle-btn {
+    width: 100%;
+    justify-content: center;
+  }
+  .watchlist-filter-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
   }
   .library-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;

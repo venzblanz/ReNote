@@ -78,9 +78,9 @@ def home_view(request):
     top_favorites_data = []
     for idx, f in enumerate(top_favorites):
         genres_str = ' / '.join([str(g).title() for g in (f.media.genre or [])[:3]]) if f.media.genre else 'Action / Adventure'
-        media_type_upper = (f.media.media_type or 'Anime').upper()
+        media_type_upper = (f.media.media_type or 'Media').upper()
         status_upper = (f.status or 'Completed').upper()
-        rewatches_str = f"{f.rewatch_count} REWATCHES" if f.rewatch_count else "12 EPISODES"
+        rewatches_str = f"{f.rewatch_count} REWATCHES" if f.rewatch_count else status_upper
         top_favorites_data.append({
             'id': f.media.id,
             'title': f.media.media_title,

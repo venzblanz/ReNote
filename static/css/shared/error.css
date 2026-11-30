@@ -7,7 +7,7 @@
   justify-content: center;
   background-color: var(--bg, #07070a);
   color: var(--text, #f1f5f9);
-  font-family: var(--font-body, 'Plus Jakarta Sans', sans-serif);
+  font-family: var(--font-body, 'Outfit', sans-serif);
   position: relative;
   isolation: isolate;
   overflow-x: hidden;

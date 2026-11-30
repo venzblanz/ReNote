@@ -57,5 +57,19 @@ class Media(models.Model):
             models.UniqueConstraint(fields=['external_id', 'media_type'], name='unique_media_source')
         ]
 
+    @property
+    def release_season(self):
+        if not self.media_release_date:
+            return ""
+        month = self.media_release_date.month
+        if month in (1, 2, 3):
+            return "winter"
+        elif month in (4, 5, 6):
+            return "spring"
+        elif month in (7, 8, 9):
+            return "summer"
+        else:
+            return "fall"
+
     def __str__(self):
         return self.media_title

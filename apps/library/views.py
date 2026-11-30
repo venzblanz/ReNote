@@ -576,6 +576,8 @@ def folder_detail_view(request, folder_id):
         'folder': folder,
         'items': items,
         'available_logs': list(available_logs),
+        'media_genres': MEDIA_GENRES,
+        'media_genres_json': json.dumps(MEDIA_GENRES),
     })
 
 
