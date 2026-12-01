@@ -1,19 +1,28 @@
-
 (function () {
   'use strict';
 
   const searchForm = document.getElementById('searchForm');
   const searchInput = document.getElementById('searchInput');
+  const mediaTypePills = document.getElementById('mediaTypePills');
   const mediaTypeSelect = document.getElementById('mediaTypeSelect');
   const genreSelect = document.getElementById('genreSelect');
   const searchGenreChipsRow = document.getElementById('searchGenreChipsRow');
+  const filterToggleBtn = document.getElementById('filterToggleBtn');
+  const advancedFilters = document.getElementById('advancedFilters');
+  const filterActiveBadge = document.getElementById('filterActiveBadge');
+  const resetFiltersBtn = document.getElementById('resetFiltersBtn');
+  const applyFiltersBtn = document.getElementById('applyFiltersBtn');
   const searchSpinner = document.getElementById('searchSpinner');
   const searchClearBtn = document.getElementById('searchClearBtn');
   const resultsContainer = document.getElementById('resultsContainer');
   const toastContainer = document.getElementById('toastContainer');
   const mediaGenresDataEl = document.getElementById('mediaGenresData');
+  const initialSearchStateEl = document.getElementById('initialSearchState');
 
   if (!searchForm || !searchInput || !resultsContainer) return;
+
+  const VIRTUALIZE_THRESHOLD = 60;
+  const OVERSCAN_ROWS = 3;
 
   let mediaGenres = {};
   if (mediaGenresDataEl) {
@@ -24,11 +33,45 @@
     }
   }
 
+  const state = {
+    items: [],
+    seenKeys: new Set(),
+    addedStates: new Map(), // key -> 'added' | 'in_library'
+    query: (searchInput.value || '').trim(),
+    genre: genreSelect ? genreSelect.value : 'all',
+    mediaType: mediaTypeSelect ? mediaTypeSelect.value : 'anime',
+    page: 0,
+    hasNextPage: false,
+    provider: '',
+    totalCount: null,
+    totalTrusted: false,
+    depthLimitReached: false,
+    isLoading: false,
+    isLoadingMore: false,
+    autoLoadPaused: false,
+    generation: 0,
+    renderedStart: -1,
+    renderedEnd: -1,
+    colCount: 4,
+    rowHeight: 460,
+    rowGap: 20,
+  };
+
   let debounceTimer = null;
   let activeAbortController = null;
-  let lastSearchedQuery = (searchInput.value || '').trim();
-  let lastSearchedType = mediaTypeSelect ? mediaTypeSelect.value : 'anime';
-  let lastSearchedGenre = genreSelect ? genreSelect.value : 'all';
+  let appendAbortController = null;
+  let gridEl = null;
+  let topSpacerEl = null;
+  let bottomSpacerEl = null;
+  let footerEl = null;
+  let statusTextEl = null;
+  let loadMoreBtnEl = null;
+  let endNoticeEl = null;
+  let inlineErrorEl = null;
+  let sentinelEl = null;
+  let sentinelObserver = null;
+  let resizeObserver = null;
+  let scrollRafId = null;
 
   function getCsrfToken() {
     const meta = document.querySelector('meta[name="csrf-token"]');
@@ -63,6 +106,20 @@
   function capitalize(str) {
     if (!str) return '';
     return str.charAt(0).toUpperCase() + str.slice(1);
+  }
+
+  function safeImageUrl(url) {
+    if (!url || typeof url !== 'string') return '';
+    const trimmed = url.trim();
+    if (!trimmed || /[\s"'<>()`\\]/.test(trimmed)) return '';
+    return /^https?:\/\//i.test(trimmed) ? trimmed : '';
+  }
+
+  function getItemKey(item) {
+    const mtype = String(item.media_type || state.mediaType || 'anime').toLowerCase();
+    const extId = String(item.external_id || '').trim();
+    const fallbackTitle = String(item.media_title || '').trim().toLowerCase();
+    return `${mtype}:${extId || fallbackTitle}`;
   }
 
   function showToast(message, type = 'success') {
@@ -107,17 +164,11 @@
     `;
   }
 
-  function safeImageUrl(url) {
-    if (!url || typeof url !== 'string') return '';
-    const trimmed = url.trim();
-    if (!trimmed || /[\s"'<>()`\\]/.test(trimmed)) return '';
-    return /^https?:\/\//i.test(trimmed) ? trimmed : '';
-  }
-
-  function renderCard(item, csrfToken) {
+  function buildCardElement(item, index, csrfToken, disableAnim = false) {
+    const key = getItemKey(item);
     const title = item.media_title || 'Untitled';
     const escapedTitle = escapeHtml(title);
-    const mediaType = item.media_type || (mediaTypeSelect ? mediaTypeSelect.value : 'anime');
+    const mediaType = item.media_type || state.mediaType || 'anime';
     const year = item.media_year
       ? `<span class="card-year">${escapeHtml(item.media_year)}</span>`
       : '';
@@ -135,35 +186,409 @@
       .map((g) => `<input type="hidden" name="genre" value="${escapeHtml(g)}">`)
       .join('\n');
 
-    return `
-      <div class="result-card">
-        <div class="cover" data-type="${escapeHtml(mediaType)}" title="View details for ${escapedTitle}">
-          ${coverHtml}
+    const addedState = state.addedStates.get(key);
+    let btnHtml = '<button type="submit" class="btn-add">Add to library</button>';
+    if (addedState === 'added') {
+      btnHtml = '<button type="submit" class="btn-add btn-added" disabled><span>✓</span> Added</button>';
+    } else if (addedState === 'in_library') {
+      btnHtml = '<button type="submit" class="btn-add btn-added btn-in-library" disabled><span>✓</span> In library</button>';
+    }
+
+    const card = document.createElement('div');
+    card.className = 'result-card';
+    card.dataset.itemIndex = String(index);
+    card.dataset.itemKey = key;
+    if (disableAnim) {
+      card.style.animation = 'none';
+    }
+
+    card.innerHTML = `
+      <div class="cover" data-type="${escapeHtml(mediaType)}" title="View details for ${escapedTitle}">
+        ${coverHtml}
+      </div>
+      <div class="card-body">
+        <h3 class="card-title">
+          <a href="#preview" class="card-title-link js-preview-trigger" title="View details for ${escapedTitle}">${escapedTitle}</a>
+        </h3>
+        <div class="card-meta">
+          ${year}
+          ${rating}
         </div>
-        <div class="card-body">
-          <h3 class="card-title">
-            <a href="#preview" class="card-title-link js-preview-trigger" title="View details for ${escapedTitle}">${escapedTitle}</a>
-          </h3>
-          <div class="card-meta">
-            ${year}
-            ${rating}
-          </div>
-          <p class="card-desc">${desc}</p>
-          <form method="post" action="/library/save/" class="add-form">
-            <input type="hidden" name="csrfmiddlewaretoken" value="${escapeHtml(csrfToken)}">
-            <input type="hidden" name="external_id" value="${escapeHtml(item.external_id || '')}">
-            <input type="hidden" name="media_type" value="${escapeHtml(mediaType)}">
-            <input type="hidden" name="media_title" value="${escapedTitle}">
-            <input type="hidden" name="media_description" value="${escapeHtml(item.media_description || '')}">
-            <input type="hidden" name="media_image" value="${escapeHtml(safeImg)}">
-            <input type="hidden" name="media_release_date" value="${escapeHtml(item.media_release_date || '')}">
-            <input type="hidden" name="media_rate" value="${escapeHtml(item.media_rate || '')}">
-            ${genreInputs}
-            <button type="submit" class="btn-add">Add to library</button>
-          </form>
-        </div>
+        <p class="card-desc">${desc}</p>
+        <form method="post" action="/library/save/" class="add-form">
+          <input type="hidden" name="csrfmiddlewaretoken" value="${escapeHtml(csrfToken)}">
+          <input type="hidden" name="external_id" value="${escapeHtml(item.external_id || '')}">
+          <input type="hidden" name="media_type" value="${escapeHtml(mediaType)}">
+          <input type="hidden" name="media_title" value="${escapedTitle}">
+          <input type="hidden" name="media_description" value="${escapeHtml(item.media_description || '')}">
+          <input type="hidden" name="media_image" value="${escapeHtml(safeImg)}">
+          <input type="hidden" name="media_release_date" value="${escapeHtml(item.media_release_date || '')}">
+          <input type="hidden" name="media_rate" value="${escapeHtml(item.media_rate || '')}">
+          ${genreInputs}
+          ${btnHtml}
+        </form>
       </div>
     `;
+    return card;
+  }
+
+  function disconnectObservers() {
+    if (sentinelObserver) {
+      sentinelObserver.disconnect();
+      sentinelObserver = null;
+    }
+    if (resizeObserver) {
+      resizeObserver.disconnect();
+      resizeObserver = null;
+    }
+    gridEl = null;
+    topSpacerEl = null;
+    bottomSpacerEl = null;
+    footerEl = null;
+    statusTextEl = null;
+    loadMoreBtnEl = null;
+    endNoticeEl = null;
+    inlineErrorEl = null;
+    sentinelEl = null;
+  }
+
+  function ensureShellMounted() {
+    if (gridEl && gridEl.isConnected && footerEl && footerEl.isConnected) {
+      return;
+    }
+
+    disconnectObservers();
+    resultsContainer.innerHTML = '';
+
+    gridEl = document.createElement('div');
+    gridEl.className = 'results-grid';
+    gridEl.id = 'catalogResultsGrid';
+
+    topSpacerEl = document.createElement('div');
+    topSpacerEl.className = 'virtual-grid-spacer';
+    topSpacerEl.dataset.spacer = 'top';
+    topSpacerEl.setAttribute('aria-hidden', 'true');
+    topSpacerEl.hidden = true;
+
+    bottomSpacerEl = document.createElement('div');
+    bottomSpacerEl.className = 'virtual-grid-spacer';
+    bottomSpacerEl.dataset.spacer = 'bottom';
+    bottomSpacerEl.setAttribute('aria-hidden', 'true');
+    bottomSpacerEl.hidden = true;
+
+    gridEl.appendChild(topSpacerEl);
+    gridEl.appendChild(bottomSpacerEl);
+
+    footerEl = document.createElement('div');
+    footerEl.className = 'catalog-results-footer';
+    footerEl.id = 'catalogResultsFooter';
+
+    statusTextEl = document.createElement('p');
+    statusTextEl.className = 'catalog-status-text';
+    statusTextEl.id = 'catalogStatusText';
+
+    inlineErrorEl = document.createElement('div');
+    inlineErrorEl.className = 'catalog-error-inline';
+    inlineErrorEl.id = 'catalogInlineError';
+    inlineErrorEl.hidden = true;
+
+    const actionsWrap = document.createElement('div');
+    actionsWrap.className = 'catalog-footer-actions';
+
+    loadMoreBtnEl = document.createElement('button');
+    loadMoreBtnEl.type = 'button';
+    loadMoreBtnEl.className = 'catalog-load-more-btn';
+    loadMoreBtnEl.id = 'catalogLoadMoreBtn';
+    loadMoreBtnEl.textContent = 'Load more';
+    loadMoreBtnEl.hidden = true;
+    loadMoreBtnEl.addEventListener('click', () => {
+      state.autoLoadPaused = false;
+      loadNextPage();
+    });
+    actionsWrap.appendChild(loadMoreBtnEl);
+
+    endNoticeEl = document.createElement('p');
+    endNoticeEl.className = 'catalog-end-notice';
+    endNoticeEl.id = 'catalogEndNotice';
+    endNoticeEl.hidden = true;
+
+    sentinelEl = document.createElement('div');
+    sentinelEl.className = 'catalog-scroll-sentinel';
+    sentinelEl.id = 'catalogScrollSentinel';
+    sentinelEl.setAttribute('aria-hidden', 'true');
+
+    footerEl.appendChild(statusTextEl);
+    footerEl.appendChild(inlineErrorEl);
+    footerEl.appendChild(actionsWrap);
+    footerEl.appendChild(endNoticeEl);
+    footerEl.appendChild(sentinelEl);
+
+    resultsContainer.appendChild(gridEl);
+    resultsContainer.appendChild(footerEl);
+
+    if ('IntersectionObserver' in window) {
+      sentinelObserver = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (entry.isIntersecting && state.hasNextPage && !state.isLoading && !state.isLoadingMore && !state.autoLoadPaused) {
+              loadNextPage();
+              break;
+            }
+          }
+        },
+        { rootMargin: '450px 0px' }
+      );
+      sentinelObserver.observe(sentinelEl);
+    }
+
+    if ('ResizeObserver' in window) {
+      resizeObserver = new ResizeObserver(() => {
+        if (state.items.length > VIRTUALIZE_THRESHOLD) {
+          scheduleVirtualRender(true);
+        }
+      });
+      resizeObserver.observe(gridEl);
+    }
+  }
+
+  function updateFooterUI(errorMsg = null) {
+    if (!footerEl) return;
+
+    const count = state.items.length;
+    footerEl.hidden = count === 0;
+    if (count === 0) return;
+
+    const noun = count === 1 ? 'title' : 'titles';
+    if (statusTextEl) {
+      if (state.totalTrusted && typeof state.totalCount === 'number') {
+        statusTextEl.textContent = `Showing ${count.toLocaleString()} of ${state.totalCount.toLocaleString()} ${noun}`;
+      } else if (!state.hasNextPage) {
+        statusTextEl.textContent = `${count.toLocaleString()} ${noun} loaded`;
+      } else {
+        statusTextEl.textContent = `${count.toLocaleString()} ${noun} loaded`;
+      }
+    }
+
+    if (inlineErrorEl) {
+      if (errorMsg) {
+        inlineErrorEl.hidden = false;
+        inlineErrorEl.innerHTML = `
+          <span>${escapeHtml(errorMsg)}</span>
+          <button type="button" class="btn-retry-inline" id="retryNextPageBtn">Retry</button>
+        `;
+        const retryBtn = document.getElementById('retryNextPageBtn');
+        if (retryBtn) {
+          retryBtn.addEventListener('click', () => {
+            state.autoLoadPaused = false;
+            updateFooterUI(null);
+            loadNextPage();
+          });
+        }
+      } else {
+        inlineErrorEl.hidden = true;
+        inlineErrorEl.innerHTML = '';
+      }
+    }
+
+    if (loadMoreBtnEl) {
+      loadMoreBtnEl.hidden = !state.hasNextPage;
+      loadMoreBtnEl.disabled = state.isLoadingMore;
+      loadMoreBtnEl.innerHTML = state.isLoadingMore
+        ? '<span class="btn-spinner"></span> Loading more…'
+        : 'Load more';
+    }
+
+    if (endNoticeEl) {
+      endNoticeEl.hidden = state.hasNextPage || state.isLoadingMore;
+      if (!state.hasNextPage) {
+        endNoticeEl.textContent = state.depthLimitReached
+          ? `End of available catalog results — ${count.toLocaleString()} ${noun} loaded.`
+          : `End of results — ${count.toLocaleString()} ${noun} loaded.`;
+      }
+    }
+  }
+
+  function measureGridGeometry() {
+    if (!gridEl || !gridEl.isConnected) return;
+    const style = window.getComputedStyle(gridEl);
+    const cols = (style.gridTemplateColumns || '')
+      .split(' ')
+      .map((s) => s.trim())
+      .filter(Boolean).length;
+    if (cols > 0) {
+      state.colCount = cols;
+    }
+
+    const rowGap = parseFloat(style.rowGap || style.gap || '20');
+    if (Number.isFinite(rowGap) && rowGap >= 0) {
+      state.rowGap = rowGap;
+    }
+
+    const sampleCard = gridEl.querySelector('.result-card:not(.skeleton-card)');
+    if (sampleCard) {
+      const h = sampleCard.getBoundingClientRect().height;
+      if (Number.isFinite(h) && h > 100) {
+        state.rowHeight = h;
+      }
+    }
+  }
+
+  function renderResultsWindow(forceMeasure = false) {
+    if (!gridEl || !gridEl.isConnected) return;
+    const total = state.items.length;
+    const csrfToken = getCsrfToken();
+
+    if (total === 0) return;
+
+    if (total <= VIRTUALIZE_THRESHOLD) {
+      topSpacerEl.hidden = true;
+      topSpacerEl.style.height = '0px';
+      bottomSpacerEl.hidden = true;
+      bottomSpacerEl.style.height = '0px';
+
+      const prevRenderedCount = Math.max(0, state.renderedEnd);
+      if (forceMeasure || state.renderedStart !== 0 || prevRenderedCount > total) {
+        gridEl.innerHTML = '';
+        gridEl.appendChild(topSpacerEl);
+        const frag = document.createDocumentFragment();
+        for (let i = 0; i < total; i++) {
+          frag.appendChild(buildCardElement(state.items[i], i, csrfToken, i < state.renderedEnd));
+        }
+        gridEl.appendChild(frag);
+        gridEl.appendChild(bottomSpacerEl);
+      } else if (prevRenderedCount < total) {
+        const frag = document.createDocumentFragment();
+        for (let i = prevRenderedCount; i < total; i++) {
+          frag.appendChild(buildCardElement(state.items[i], i, csrfToken, false));
+        }
+        gridEl.insertBefore(frag, bottomSpacerEl);
+      }
+      state.renderedStart = 0;
+      state.renderedEnd = total;
+      return;
+    }
+
+    // Ensure at least one card is measured before sizing spacers accurately
+    if (forceMeasure || !gridEl.querySelector('.result-card:not(.skeleton-card)')) {
+      if (!gridEl.querySelector('.result-card:not(.skeleton-card)')) {
+        gridEl.insertBefore(buildCardElement(state.items[0], 0, csrfToken, true), bottomSpacerEl);
+      }
+      measureGridGeometry();
+    }
+
+    const cols = Math.max(1, state.colCount);
+    const totalRows = Math.ceil(total / cols);
+    const stride = state.rowHeight + state.rowGap;
+
+    const gridTop = gridEl.getBoundingClientRect().top;
+    const viewportHeight = window.innerHeight || 800;
+
+    // Determine visible rows relative to the top of the grid
+    const visibleTopPx = Math.max(0, -gridTop);
+    const visibleBottomPx = Math.max(0, viewportHeight - gridTop);
+
+    let startRow = Math.max(0, Math.floor(visibleTopPx / stride) - OVERSCAN_ROWS);
+    let endRow = Math.min(totalRows, Math.ceil(visibleBottomPx / stride) + OVERSCAN_ROWS);
+
+    if (endRow <= startRow) {
+      endRow = Math.min(totalRows, startRow + OVERSCAN_ROWS * 2 + 1);
+    }
+
+    // Preserve focused card's row during keyboard Tab navigation
+    const activeCard = document.activeElement && document.activeElement.closest
+      ? document.activeElement.closest('.result-card[data-item-index]')
+      : null;
+    let focusSelectorInfo = null;
+    if (activeCard && gridEl.contains(activeCard)) {
+      const activeIdx = parseInt(activeCard.dataset.itemIndex || '-1', 10);
+      if (activeIdx >= 0 && activeIdx < total) {
+        const focusedRow = Math.floor(activeIdx / cols);
+        startRow = Math.min(startRow, focusedRow);
+        endRow = Math.max(endRow, focusedRow + 1);
+        const cls = document.activeElement.className;
+        focusSelectorInfo = { index: activeIdx, isBtn: document.activeElement.matches('button'), cls };
+      }
+    }
+
+    const startIdx = startRow * cols;
+    const endIdx = Math.min(total, endRow * cols);
+
+    const topHeight = startRow * stride;
+    const bottomHeight = Math.max(0, (totalRows - endRow) * stride);
+
+    topSpacerEl.hidden = topHeight <= 0;
+    topSpacerEl.style.height = `${Math.round(topHeight)}px`;
+    bottomSpacerEl.hidden = bottomHeight <= 0;
+    bottomSpacerEl.style.height = `${Math.round(bottomHeight)}px`;
+
+    if (!forceMeasure && startIdx === state.renderedStart && endIdx === state.renderedEnd) {
+      return;
+    }
+
+    const frag = document.createDocumentFragment();
+    for (let i = startIdx; i < endIdx; i++) {
+      frag.appendChild(buildCardElement(state.items[i], i, csrfToken, true));
+    }
+
+    gridEl.innerHTML = '';
+    gridEl.appendChild(topSpacerEl);
+    gridEl.appendChild(frag);
+    gridEl.appendChild(bottomSpacerEl);
+
+    state.renderedStart = startIdx;
+    state.renderedEnd = endIdx;
+
+    if (focusSelectorInfo) {
+      const targetCard = gridEl.querySelector(`.result-card[data-item-index="${focusSelectorInfo.index}"]`);
+      if (targetCard) {
+        const focusEl = focusSelectorInfo.isBtn
+          ? targetCard.querySelector('.btn-add')
+          : targetCard.querySelector('.js-preview-trigger');
+        if (focusEl && focusEl !== document.activeElement && typeof focusEl.focus === 'function') {
+          focusEl.focus({ preventScroll: true });
+        }
+      }
+    }
+  }
+
+  function scheduleVirtualRender(forceMeasure = false) {
+    if (scrollRafId !== null) return;
+    scrollRafId = window.requestAnimationFrame(() => {
+      scrollRafId = null;
+      renderResultsWindow(forceMeasure);
+    });
+  }
+
+  function appendUniqueItems(rawItems) {
+    let addedCount = 0;
+    for (const item of rawItems || []) {
+      const key = getItemKey(item);
+      if (state.seenKeys.has(key)) continue;
+      state.seenKeys.add(key);
+      state.items.push(item);
+      addedCount++;
+    }
+    return addedCount;
+  }
+
+  function syncMediaTypePills(mediaType) {
+    if (!mediaTypePills) return;
+    mediaTypePills.querySelectorAll('.watchlist-status-btn').forEach((btn) => {
+      btn.classList.toggle('active', (btn.dataset.mediaType || '').toLowerCase() === (mediaType || 'anime').toLowerCase());
+    });
+  }
+
+  function syncFilterBadge(genre) {
+    const clean = (genre || 'all').trim().toLowerCase();
+    const isActive = Boolean(clean && clean !== 'all');
+    if (filterActiveBadge) {
+      filterActiveBadge.hidden = !isActive;
+    }
+    if (filterToggleBtn) {
+      const isExpanded = Boolean(advancedFilters && advancedFilters.classList.contains('show'));
+      filterToggleBtn.classList.toggle('has-filters', isActive);
+      filterToggleBtn.classList.toggle('active', isExpanded);
+    }
   }
 
   function updateGenreOptions(mediaType, selectedGenre = 'all') {
@@ -186,16 +611,18 @@
     }
 
     if (searchGenreChipsRow) {
-      searchGenreChipsRow.innerHTML = `<button type="button" class="genre-chip ${!selectedGenre || selectedGenre.toLowerCase() === 'all' ? 'active' : ''}" data-genre="all">All</button>`;
+      searchGenreChipsRow.innerHTML = `<button type="button" class="watchlist-genre-btn ${!selectedGenre || selectedGenre.toLowerCase() === 'all' ? 'active' : ''}" data-genre="all">All</button>`;
       genresList.forEach((g) => {
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = `genre-chip ${selectedGenre && selectedGenre.toLowerCase() === g.toLowerCase() ? 'active' : ''}`;
+        btn.className = `watchlist-genre-btn ${selectedGenre && selectedGenre.toLowerCase() === g.toLowerCase() ? 'active' : ''}`;
         btn.dataset.genre = g;
         btn.textContent = g;
         searchGenreChipsRow.appendChild(btn);
       });
     }
+
+    syncFilterBadge(selectedGenre);
   }
 
   function updateUrl(query, mediaType, genre, push = false) {
@@ -220,6 +647,40 @@
     }
   }
 
+  async function fetchCatalogPage({ query, mediaType, genre, page, provider, signal }) {
+    const cleanGenre = (genre || 'all').trim();
+    const isGenreActive = cleanGenre && cleanGenre.toLowerCase() !== 'all';
+    const params = new URLSearchParams();
+    params.set('media_type', mediaType);
+    if (query) params.set('q', query);
+    if (isGenreActive) params.set('genre', cleanGenre);
+    if (page > 1) params.set('page', String(page));
+    if (provider && page > 1) params.set('provider', provider);
+    params.set('format', 'json');
+
+    const baseAction = searchForm.getAttribute('action') || '/library/add/';
+    const res = await fetch(`${baseAction}?${params.toString()}`, {
+      signal,
+      headers: {
+        'X-Requested-With': 'XMLHttpRequest',
+        'Accept': 'application/json',
+      },
+    });
+
+    if (res.status === 429) {
+      const payload = await res.json().catch(() => ({}));
+      const err = new Error(payload.error || 'Too many requests. Please wait a moment and retry.');
+      err.isRateLimit = true;
+      throw err;
+    }
+
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+
+    return res.json();
+  }
+
   async function performSearch(query, mediaType, genre = 'all', options = { pushUrl: false }) {
     const cleanQuery = (query || '').trim();
     const cleanGenre = (genre || 'all').trim();
@@ -230,13 +691,33 @@
         activeAbortController.abort();
         activeAbortController = null;
       }
+      if (appendAbortController) {
+        appendAbortController.abort();
+        appendAbortController = null;
+      }
+      disconnectObservers();
+      state.generation++;
+      state.items = [];
+      state.seenKeys.clear();
+      state.page = 0;
+      state.hasNextPage = false;
+      state.provider = '';
+      state.totalCount = null;
+      state.totalTrusted = false;
+      state.depthLimitReached = false;
+      state.isLoading = false;
+      state.isLoadingMore = false;
+      state.autoLoadPaused = false;
+      state.renderedStart = -1;
+      state.renderedEnd = -1;
+      state.query = '';
+      state.mediaType = mediaType;
+      state.genre = 'all';
+
       if (searchSpinner) searchSpinner.hidden = true;
       if (searchClearBtn) searchClearBtn.hidden = true;
       resultsContainer.innerHTML =
         '<p class="empty-state">Pick a media type and search by title, or pick a genre above to explore titles.</p>';
-      lastSearchedQuery = '';
-      lastSearchedType = mediaType;
-      lastSearchedGenre = 'all';
       updateUrl('', mediaType, 'all', options.pushUrl);
       return;
     }
@@ -246,51 +727,80 @@
     }
 
     if (
-      cleanQuery === lastSearchedQuery &&
-      mediaType === lastSearchedType &&
-      cleanGenre.toLowerCase() === lastSearchedGenre.toLowerCase() &&
+      cleanQuery === state.query &&
+      mediaType === state.mediaType &&
+      cleanGenre.toLowerCase() === (state.genre || 'all').toLowerCase() &&
       !options.force
     ) {
       return;
     }
 
-    lastSearchedQuery = cleanQuery;
-    lastSearchedType = mediaType;
-    lastSearchedGenre = cleanGenre;
-
-    if (activeAbortController) {
-      activeAbortController.abort();
-    }
+    if (activeAbortController) activeAbortController.abort();
+    if (appendAbortController) appendAbortController.abort();
     activeAbortController = new AbortController();
+    appendAbortController = null;
 
+    state.generation++;
+    const gen = state.generation;
+    state.query = cleanQuery;
+    state.mediaType = mediaType;
+    state.genre = cleanGenre;
+    state.items = [];
+    state.seenKeys.clear();
+    state.page = 0;
+    state.hasNextPage = false;
+    state.provider = '';
+    state.totalCount = null;
+    state.totalTrusted = false;
+    state.depthLimitReached = false;
+    state.isLoading = true;
+    state.isLoadingMore = false;
+    state.autoLoadPaused = false;
+    state.renderedStart = -1;
+    state.renderedEnd = -1;
+
+    disconnectObservers();
     if (searchSpinner) searchSpinner.hidden = false;
     resultsContainer.innerHTML = renderSkeleton();
-
     updateUrl(cleanQuery, mediaType, cleanGenre, options.pushUrl);
 
     try {
-      const genreParam = isGenreActive ? `&genre=${encodeURIComponent(cleanGenre)}` : '';
-      const queryParam = cleanQuery ? `&q=${encodeURIComponent(cleanQuery)}` : '';
-      const endpoint = `${searchForm.action || '/library/add/'}?media_type=${encodeURIComponent(mediaType)}${queryParam}${genreParam}&format=json`;
-
-      const res = await fetch(endpoint, {
+      const data = await fetchCatalogPage({
+        query: cleanQuery,
+        mediaType,
+        genre: cleanGenre,
+        page: 1,
+        provider: '',
         signal: activeAbortController.signal,
-        headers: {
-          'X-Requested-With': 'XMLHttpRequest',
-          'Accept': 'application/json',
-        },
       });
 
-      if (!res.ok) {
-        throw new Error(`HTTP ${res.status}`);
+      if (gen !== state.generation) return;
+
+      if (data.error && (!data.results || data.results.length === 0)) {
+        resultsContainer.innerHTML = `
+          <div class="flash-message error" style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
+            <span>${escapeHtml(data.error)}</span>
+            <button type="button" class="btn-retry-inline" id="retrySearchBtn">Retry</button>
+          </div>
+        `;
+        const retryBtn = document.getElementById('retrySearchBtn');
+        if (retryBtn) {
+          retryBtn.addEventListener('click', () => {
+            performSearch(cleanQuery, mediaType, cleanGenre, { pushUrl: false, force: true });
+          });
+        }
+        return;
       }
 
-      const data = await res.json();
-      const csrfToken = getCsrfToken();
+      appendUniqueItems(data.results || []);
+      state.page = data.page || 1;
+      state.hasNextPage = Boolean(data.has_next_page);
+      state.provider = data.provider || '';
+      state.totalCount = typeof data.total_count === 'number' ? data.total_count : null;
+      state.totalTrusted = Boolean(data.total_trusted);
+      state.depthLimitReached = Boolean(data.depth_limit_reached);
 
-      if (data.error) {
-        resultsContainer.innerHTML = `<p class="flash-message error">${escapeHtml(data.error)}</p>`;
-      } else if (!data.results || data.results.length === 0) {
+      if (state.items.length === 0) {
         const filterDesc = [
           cleanQuery ? `"${cleanQuery}"` : '',
           isGenreActive ? `in genre ${cleanGenre}` : '',
@@ -301,22 +811,146 @@
         resultsContainer.innerHTML = `
           <p class="empty-state">No results found for ${escapeHtml(filterDesc)}. Try a different search term or genre.</p>
         `;
-      } else {
-        const cardsHtml = data.results.map((item) => renderCard(item, csrfToken)).join('');
-        resultsContainer.innerHTML = `<div class="results-grid">${cardsHtml}</div>`;
-      }
-    } catch (err) {
-      if (err.name === 'AbortError') {
         return;
       }
+
+      ensureShellMounted();
+      renderResultsWindow(true);
+      updateFooterUI(data.error || null);
+    } catch (err) {
+      if (err.name === 'AbortError' || gen !== state.generation) return;
       console.error('Search error:', err);
+      const errMsg = err.isRateLimit
+        ? err.message
+        : "Couldn't reach the search service right now. Try again in a moment.";
       resultsContainer.innerHTML = `
-        <p class="flash-message error">Couldn't reach the search service right now. Try again in a moment.</p>
+        <div class="flash-message error" style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
+          <span>${escapeHtml(errMsg)}</span>
+          <button type="button" class="btn-retry-inline" id="retrySearchBtn">Retry</button>
+        </div>
       `;
+      const retryBtn = document.getElementById('retrySearchBtn');
+      if (retryBtn) {
+        retryBtn.addEventListener('click', () => {
+          performSearch(cleanQuery, mediaType, cleanGenre, { pushUrl: false, force: true });
+        });
+      }
     } finally {
-      if (searchSpinner) searchSpinner.hidden = true;
+      if (gen === state.generation) {
+        state.isLoading = false;
+        if (searchSpinner) searchSpinner.hidden = true;
+      }
     }
   }
+
+  async function loadNextPage(dupRetryCount = 0) {
+    if (state.isLoading || state.isLoadingMore || !state.hasNextPage) return;
+
+    const gen = state.generation;
+    const nextPage = (state.page || 1) + 1;
+    state.isLoadingMore = true;
+    updateFooterUI(null);
+
+    appendAbortController = new AbortController();
+
+    try {
+      const data = await fetchCatalogPage({
+        query: state.query,
+        mediaType: state.mediaType,
+        genre: state.genre,
+        page: nextPage,
+        provider: state.provider,
+        signal: appendAbortController.signal,
+      });
+
+      if (gen !== state.generation) return;
+
+      if (data.error && (!data.results || data.results.length === 0)) {
+        state.autoLoadPaused = true;
+        state.hasNextPage = Boolean(data.has_next_page);
+        state.isLoadingMore = false;
+        updateFooterUI(data.error);
+        return;
+      }
+
+      const newlyAdded = appendUniqueItems(data.results || []);
+      state.page = data.page || nextPage;
+      state.hasNextPage = Boolean(data.has_next_page);
+      if (data.provider) state.provider = data.provider;
+      state.depthLimitReached = Boolean(data.depth_limit_reached);
+      if (data.total_trusted && typeof data.total_count === 'number') {
+        state.totalCount = data.total_count;
+        state.totalTrusted = true;
+      }
+
+      state.isLoadingMore = false;
+      ensureShellMounted();
+      renderResultsWindow(newlyAdded > 0);
+      updateFooterUI(null);
+
+      // If every title on this page was already seen and more pages exist, advance once cleanly
+      if (newlyAdded === 0 && state.hasNextPage && dupRetryCount < 2) {
+        await loadNextPage(dupRetryCount + 1);
+      }
+    } catch (err) {
+      if (err.name === 'AbortError' || gen !== state.generation) return;
+      console.error('Pagination error:', err);
+      state.isLoadingMore = false;
+      state.autoLoadPaused = true;
+      const errMsg = err.isRateLimit
+        ? err.message
+        : 'Could not load the next page right now.';
+      updateFooterUI(errMsg);
+    } finally {
+      appendAbortController = null;
+    }
+  }
+
+  function hydrateInitialState() {
+    if (!initialSearchStateEl) return;
+    let payload = null;
+    try {
+      payload = JSON.parse(initialSearchStateEl.textContent || 'null');
+    } catch (e) {
+      return;
+    }
+    if (!payload || (!payload.query && !payload.genre)) return;
+
+    state.query = (payload.query || '').trim();
+    state.mediaType = payload.media_type || state.mediaType;
+    state.genre = payload.genre || 'all';
+
+    if (!payload.results || payload.results.length === 0) {
+      state.page = payload.page || 1;
+      state.hasNextPage = false;
+      state.provider = payload.provider || '';
+      return;
+    }
+
+    appendUniqueItems(payload.results);
+    state.page = payload.page || 1;
+    state.hasNextPage = Boolean(payload.has_next_page);
+    state.provider = payload.provider || '';
+    state.totalCount = typeof payload.total_count === 'number' ? payload.total_count : null;
+    state.totalTrusted = Boolean(payload.total_trusted);
+    state.depthLimitReached = Boolean(payload.depth_limit_reached);
+
+    ensureShellMounted();
+    renderResultsWindow(true);
+    updateFooterUI(payload.error || null);
+  }
+
+  window.addEventListener('scroll', () => {
+    if (state.items.length > VIRTUALIZE_THRESHOLD) {
+      scheduleVirtualRender(false);
+    }
+  }, { passive: true });
+
+  window.addEventListener('resize', () => {
+    if (state.items.length > VIRTUALIZE_THRESHOLD) {
+      scheduleVirtualRender(true);
+    }
+  }, { passive: true });
 
   searchInput.addEventListener('input', () => {
     const query = searchInput.value.trim();
@@ -333,9 +967,31 @@
     }, 350);
   });
 
+  if (filterToggleBtn && advancedFilters) {
+    filterToggleBtn.addEventListener('click', () => {
+      const isShowing = advancedFilters.classList.toggle('show');
+      filterToggleBtn.setAttribute('aria-expanded', isShowing ? 'true' : 'false');
+      syncFilterBadge(genreSelect ? genreSelect.value : 'all');
+    });
+  }
+
+  if (mediaTypePills) {
+    mediaTypePills.addEventListener('click', (e) => {
+      const btn = e.target.closest('.watchlist-status-btn[data-media-type]');
+      if (!btn) return;
+      const mediaType = btn.dataset.mediaType || 'anime';
+      if (mediaTypeSelect) mediaTypeSelect.value = mediaType;
+      syncMediaTypePills(mediaType);
+      updateGenreOptions(mediaType, 'all');
+      const query = searchInput.value.trim();
+      performSearch(query, mediaType, 'all', { pushUrl: true, force: true });
+    });
+  }
+
   if (mediaTypeSelect) {
     mediaTypeSelect.addEventListener('change', () => {
       const mediaType = mediaTypeSelect.value;
+      syncMediaTypePills(mediaType);
       updateGenreOptions(mediaType, 'all');
       const query = searchInput.value.trim();
       performSearch(query, mediaType, 'all', { pushUrl: true, force: true });
@@ -346,10 +1002,11 @@
     genreSelect.addEventListener('change', () => {
       const genre = genreSelect.value;
       if (searchGenreChipsRow) {
-        searchGenreChipsRow.querySelectorAll('.genre-chip').forEach((c) => {
+        searchGenreChipsRow.querySelectorAll('.watchlist-genre-btn').forEach((c) => {
           c.classList.toggle('active', (c.dataset.genre || '').toLowerCase() === genre.toLowerCase());
         });
       }
+      syncFilterBadge(genre);
       const query = searchInput.value.trim();
       const mediaType = mediaTypeSelect ? mediaTypeSelect.value : 'anime';
       performSearch(query, mediaType, genre, { pushUrl: true, force: true });
@@ -358,20 +1015,53 @@
 
   if (searchGenreChipsRow) {
     searchGenreChipsRow.addEventListener('click', (e) => {
-      const chip = e.target.closest('.genre-chip');
+      const chip = e.target.closest('.watchlist-genre-btn');
       if (!chip) return;
-      const genre = chip.dataset.genre || 'all';
+      const rawGenre = chip.dataset.genre || 'all';
+      const currentGenre = genreSelect ? genreSelect.value : 'all';
+      const genre = (rawGenre.toLowerCase() !== 'all' && rawGenre.toLowerCase() === currentGenre.toLowerCase())
+        ? 'all'
+        : rawGenre;
 
       if (genreSelect) {
         genreSelect.value = genre;
       }
-      searchGenreChipsRow.querySelectorAll('.genre-chip').forEach((c) => {
+      searchGenreChipsRow.querySelectorAll('.watchlist-genre-btn').forEach((c) => {
         c.classList.toggle('active', (c.dataset.genre || '').toLowerCase() === genre.toLowerCase());
       });
+      syncFilterBadge(genre);
 
       const query = searchInput.value.trim();
       const mediaType = mediaTypeSelect ? mediaTypeSelect.value : 'anime';
       performSearch(query, mediaType, genre, { pushUrl: true, force: true });
+    });
+  }
+
+  if (resetFiltersBtn) {
+    resetFiltersBtn.addEventListener('click', () => {
+      searchInput.value = '';
+      if (searchClearBtn) searchClearBtn.hidden = true;
+      if (mediaTypeSelect) mediaTypeSelect.value = 'anime';
+      syncMediaTypePills('anime');
+      updateGenreOptions('anime', 'all');
+      performSearch('', 'anime', 'all', { pushUrl: true, force: true });
+    });
+  }
+
+  if (applyFiltersBtn) {
+    applyFiltersBtn.addEventListener('click', () => {
+      clearTimeout(debounceTimer);
+      const query = searchInput.value.trim();
+      const mediaType = mediaTypeSelect ? mediaTypeSelect.value : 'anime';
+      const genre = genreSelect ? genreSelect.value : 'all';
+      if (advancedFilters) {
+        advancedFilters.classList.remove('show');
+      }
+      if (filterToggleBtn) {
+        filterToggleBtn.setAttribute('aria-expanded', 'false');
+      }
+      syncFilterBadge(genre);
+      performSearch(query, mediaType, genre, { pushUrl: true, force: state.items.length === 0 });
     });
   }
 
@@ -429,7 +1119,7 @@
   }
 
   resultsContainer.addEventListener('click', (e) => {
-    if (e.target.closest('.add-form')) return;
+    if (e.target.closest('.add-form') || e.target.closest('.catalog-results-footer')) return;
 
     const card = e.target.closest('.result-card:not(.skeleton-card)');
     if (!card) return;
@@ -445,6 +1135,8 @@
     if (!form) return;
 
     e.preventDefault();
+    const card = form.closest('.result-card');
+    const cardKey = card ? card.dataset.itemKey : '';
     const submitBtn = form.querySelector('button[type="submit"]');
     if (!submitBtn || submitBtn.disabled) return;
 
@@ -475,10 +1167,12 @@
 
       if (data.success) {
         if (data.created) {
+          if (cardKey) state.addedStates.set(cardKey, 'added');
           submitBtn.classList.add('btn-added');
           submitBtn.innerHTML = '<span>✓</span> Added';
           showToast(data.message || `Added "${data.media_title}" to your library!`, 'success');
         } else {
+          if (cardKey) state.addedStates.set(cardKey, 'in_library');
           submitBtn.classList.add('btn-added', 'btn-in-library');
           submitBtn.innerHTML = '<span>✓</span> In library';
           showToast(data.message || `"${data.media_title}" is already in your library.`, 'info');
@@ -494,7 +1188,7 @@
     }
   });
 
-  window.addEventListener('popstate', (e) => {
+  window.addEventListener('popstate', () => {
     const url = new URL(window.location.href);
     const q = url.searchParams.get('q') || '';
     const mediaType = url.searchParams.get('media_type') || 'anime';
@@ -502,6 +1196,7 @@
 
     searchInput.value = q;
     if (mediaTypeSelect) mediaTypeSelect.value = mediaType;
+    syncMediaTypePills(mediaType);
     updateGenreOptions(mediaType, genre);
     if (searchClearBtn) searchClearBtn.hidden = !q;
 
@@ -511,6 +1206,10 @@
   if (searchInput.value.trim() && searchClearBtn) {
     searchClearBtn.hidden = false;
   }
+
+  syncMediaTypePills(state.mediaType);
+  syncFilterBadge(state.genre);
+  hydrateInitialState();
 
   const backToTopBtn = document.getElementById('backToTopBtn');
   if (backToTopBtn && !backToTopBtn.dataset.initialized) {
