@@ -11,7 +11,6 @@
     radial-gradient(ellipse 90% 50% at 50% -10%, rgba(124, 58, 237, 0.24) 0%, transparent 65%),
     radial-gradient(circle at 90% 25%, rgba(168, 85, 247, 0.12) 0%, transparent 45%),
     radial-gradient(circle at 10% 75%, rgba(76, 29, 149, 0.15) 0%, transparent 55%);
-  background-attachment: fixed;
   color: var(--text);
   font-family: var(--font-body);
 }
@@ -66,8 +65,10 @@
   background-position: center 20%;
   opacity: 0.80;
   filter: grayscale(1) brightness(0.46) contrast(1.24);
-  transform: scale(1.02);
-  transition: opacity 0.4s ease, transform 0.6s cubic-bezier(0.16, 1, 0.3, 1), background-image 0.4s ease;
+  transform: scale(1.02) translateZ(0);
+  will-change: opacity;
+  contain: strict;
+  transition: opacity 0.28s ease;
   pointer-events: none;
   z-index: 0;
 }
@@ -266,15 +267,13 @@
   gap: 3.5px;
   padding: 1.5px 6.5px;
   border-radius: 9999px;
-  background: rgba(255, 255, 255, 0.07);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(16, 14, 28, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.14);
   color: #ffffff;
   font-size: 0.72rem;
   font-weight: 600;
   line-height: 1.2;
   box-shadow: none !important;
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
 }
 
 .dango-star {
@@ -322,7 +321,7 @@
   border: 1px solid rgba(255, 255, 255, 0.2);
   box-shadow: 0 4px 20px rgba(124, 58, 237, 0.45);
   cursor: pointer;
-  transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), filter 0.2s ease, box-shadow 0.2s ease;
 }
 
 .btn-dango-primary:hover {
@@ -341,16 +340,14 @@
   gap: 8px;
   padding: 11px 22px;
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.06);
+  background: rgba(18, 16, 28, 0.82);
   border: 1px solid rgba(255, 255, 255, 0.16);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
   color: #fff;
   font-size: 0.9375rem;
   font-weight: 650;
   text-decoration: none;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: transform 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
 }
 
 .btn-dango-secondary:hover {
@@ -577,7 +574,7 @@
   border: 0;
   padding: 0;
   cursor: pointer;
-  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: background-color 0.25s ease, opacity 0.25s ease, transform 0.25s ease;
 }
 
 .dango-progress-seg:hover {
@@ -586,7 +583,7 @@
 
 .dango-progress-seg.active {
   background: #A855F7;
-  flex: 1.8;
+  opacity: 1;
   box-shadow: 0 0 10px rgba(168, 85, 247, 0.9);
 }
 
@@ -610,7 +607,7 @@
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: all 0.18s ease;
+  transition: transform 0.18s ease, background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
   line-height: 1;
   padding: 0;
 }
@@ -676,7 +673,7 @@
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
 }
 
 .dango-format-tab:hover {
@@ -1442,12 +1439,10 @@ body.modal-open {
 }
 
 .dash-panel {
-  background: rgba(14, 10, 24, 0.7);
+  background: rgba(14, 10, 24, 0.86);
   border: 1px solid rgba(168, 85, 247, 0.14);
   border-radius: 18px;
   padding: 20px;
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
 }
 
 .panel-heading {

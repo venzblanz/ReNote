@@ -172,7 +172,7 @@
              data-year="{% if log.media.media_release_date %}{{ log.media.media_release_date|date:'Y' }}{% endif %}">
           <a href="{% url 'library:detail' log.media.id %}" class="cover card-cover-link" title="View details for {{ log.media.media_title }}">
             {% if log.safe_image %}
-              <img src="{{ log.safe_image }}" alt="{{ log.media.media_title }}" loading="lazy" decoding="async" onerror="this.onerror=null; this.src='{% static 'images/moon.png' %}';">
+              <img src="{{ log.safe_image }}" alt="{{ log.media.media_title }}" loading="lazy" decoding="async" width="180" height="270" onerror="this.onerror=null; this.src='{% static 'images/moon.png' %}';">
             {% else %}
               <div class="cover-placeholder">{{ log.media.media_title }}</div>
             {% endif %}

@@ -39,7 +39,7 @@
         <div class="dango-poster-wrap" id="dangoPosterWrap">
           <a href="{% if featured_log %}{% url 'library:detail' featured_log.media.id %}{% else %}{% url 'library:add' %}{% endif %}" class="dango-poster-card" id="billboardPosterLink" title="View details">
             {% if featured_log and featured_image %}
-              <img src="{{ featured_image }}" alt="{{ featured_log.media.media_title }}" class="dango-poster-img" id="billboardPosterImg" onerror="this.onerror=null; this.src='{% static 'images/hero_character_purple.jpg' %}';">
+              <img src="{{ featured_image }}" alt="{{ featured_log.media.media_title }}" class="dango-poster-img" id="billboardPosterImg" decoding="async" fetchpriority="high" onerror="this.onerror=null; this.src='{% static 'images/hero_character_purple.jpg' %}';">
             {% else %}
               <div class="dango-poster-fallback">★</div>
             {% endif %}

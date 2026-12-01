@@ -94,9 +94,7 @@
   align-items: center;
   gap: 16px;
   margin-bottom: 24px;
-  background: rgba(255, 255, 255, 0.03);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  background: rgba(16, 15, 24, 0.88);
   padding: 12px 18px;
   border-radius: 20px;
   border: 1px solid rgba(255, 255, 255, 0.07);
@@ -179,9 +177,7 @@
    Dango Watchlist Filter Container
    ============================================================================= */
 .watchlist-filter-container {
-  background: rgba(255, 255, 255, 0.03);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  background: rgba(16, 15, 24, 0.88);
   border: 1px solid rgba(255, 255, 255, 0.07);
   padding: 16px 20px;
   border-radius: 20px;
@@ -1001,6 +997,27 @@
   height: 12px;
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.06);
+}
+
+.library-virtual-spacer {
+  grid-column: 1 / -1;
+  width: 100%;
+  pointer-events: none;
+}
+
+.library-grid.is-virtualized {
+  display: block;
+  position: relative;
+  contain: layout style;
+}
+
+.library-virtual-row {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: grid;
+  contain: strict;
 }
 
 .library-skeleton-line.short {

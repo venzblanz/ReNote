@@ -301,19 +301,7 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  // Transparent / Scrolled Header listener
-  const dashHeader = document.getElementById("dashHeader");
-  if (dashHeader) {
-    const handleHeaderScroll = () => {
-      if (window.scrollY > 20) {
-        dashHeader.classList.add("scrolled");
-      } else {
-        dashHeader.classList.remove("scrolled");
-      }
-    };
-    window.addEventListener("scroll", handleHeaderScroll, { passive: true });
-    handleHeaderScroll();
-  }
+  // Header scroll state is handled by dash_header.html's single rAF-gated listener.
 
   // ===========================================================================
   // Dango-Style Cinematic Billboard Live Switcher & Controls
@@ -357,9 +345,19 @@ document.addEventListener("DOMContentLoaded", () => {
   const prefersReduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   let activeFavIndex = 0;
   let isAutoplayRunning = !prefersReduced;
+  let isHeroInView = true;
   let autoplayTimer = null;
   let backdropSwapTimer = null;
+  let posterAnim = null;
+  let detailsAnim = null;
   const ROTATE_INTERVAL = 3500; // 3.5 seconds per card (3 to 4 seconds)
+
+  function preloadImage(url) {
+    if (!url) return;
+    const img = new Image();
+    img.decoding = "async";
+    img.src = url;
+  }
 
   function switchDangoFavorite(index, manual = false) {
     if (!topFavorites || topFavorites.length === 0) return;
@@ -385,19 +383,45 @@ document.addEventListener("DOMContentLoaded", () => {
       item.classList.toggle("active", idx === index);
     });
 
-    // 4. Trigger Slide Animations (Instead of Fade Out)
-    if (billboardPosterLink) {
-      billboardPosterLink.classList.remove("anim-slide");
-      void billboardPosterLink.offsetWidth;
-      billboardPosterLink.classList.add("anim-slide");
-    }
-    if (dangoHeroDetails) {
-      dangoHeroDetails.classList.remove("anim-slide");
-      void dangoHeroDetails.offsetWidth;
-      dangoHeroDetails.classList.add("anim-slide");
+    // 4. Trigger Compositor Slide Animations via WAAPI (avoids forced offsetWidth reflow)
+    if (!prefersReduced) {
+      if (posterAnim) {
+        posterAnim.cancel();
+        posterAnim = null;
+      }
+      if (detailsAnim) {
+        detailsAnim.cancel();
+        detailsAnim = null;
+      }
+      if (billboardPosterLink && typeof billboardPosterLink.animate === "function") {
+        posterAnim = billboardPosterLink.animate(
+          [
+            {
+              opacity: 0,
+              transform: "perspective(1200px) rotateY(-18deg) rotateX(5deg) rotateZ(-2deg) translateX(-36px) scale(0.96)",
+            },
+            {
+              opacity: 1,
+              transform: "perspective(1200px) rotateY(-11deg) rotateX(2.5deg) rotateZ(-1.5deg) translateX(0) scale(1)",
+            },
+          ],
+          { duration: 420, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "both" }
+        );
+      }
+      if (dangoHeroDetails && typeof dangoHeroDetails.animate === "function") {
+        detailsAnim = dangoHeroDetails.animate(
+          [
+            { opacity: 0, transform: "translateY(22px)" },
+            { opacity: 1, transform: "translateY(0)" },
+          ],
+          { duration: 400, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "both" }
+        );
+      }
     }
 
     const safeImg = safeUrl(fav.image);
+    const nextFav = topFavorites[(index + 1) % topFavorites.length];
+    if (nextFav) preloadImage(safeUrl(nextFav.image));
     const safeDetailUrl = safeUrl(fav.detail_url, true) || "#";
 
     // 5. Update Backdrop Image (interruptible timer)
@@ -558,11 +582,12 @@ document.addEventListener("DOMContentLoaded", () => {
       });
     }
 
-    // Autoplay implementation
+    // Autoplay implementation (pauses when offscreen or tab hidden)
     function startAutoplay() {
-      if (!isAutoplayRunning) return;
+      if (!isAutoplayRunning || !isHeroInView || document.hidden) return;
       if (autoplayTimer) clearInterval(autoplayTimer);
       autoplayTimer = setInterval(() => {
+        if (!isAutoplayRunning || !isHeroInView || document.hidden) return;
         switchDangoFavorite((activeFavIndex + 1) % topFavorites.length);
       }, ROTATE_INTERVAL);
     }
@@ -586,7 +611,31 @@ document.addEventListener("DOMContentLoaded", () => {
       heroBillboard.addEventListener("mouseleave", () => {
         if (isAutoplayRunning) startAutoplay();
       });
+
+      if ("IntersectionObserver" in window) {
+        const heroObserver = new IntersectionObserver(
+          (entries) => {
+            const visible = Boolean(entries[0] && entries[0].isIntersecting);
+            isHeroInView = visible;
+            if (!visible) {
+              pauseAutoplay();
+            } else if (isAutoplayRunning) {
+              startAutoplay();
+            }
+          },
+          { threshold: 0.05 }
+        );
+        heroObserver.observe(heroBillboard);
+      }
     }
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        pauseAutoplay();
+      } else if (isAutoplayRunning && isHeroInView) {
+        startAutoplay();
+      }
+    });
 
     startAutoplay();
   }

@@ -88,6 +88,10 @@ if (document.readyState === "loading") {
     });
   }
 
+  const VIRTUALIZE_THRESHOLD = 60;
+  const OVERSCAN_ROWS = 3;
+  const HYSTERESIS_MARGIN = 1;
+
   let currentPage = parseInt(libraryGrid.dataset.page, 10) || 1;
   let hasNext = libraryGrid.dataset.hasNext === "true";
   let totalMatching = parseInt(libraryGrid.dataset.totalMatching, 10) || 0;
@@ -97,10 +101,62 @@ if (document.readyState === "loading") {
   let searchDebounce = null;
   let lastFailedRequest = null;
 
+  const allItems = [];
   const loadedLogIds = new Set();
-  libraryGrid.querySelectorAll(".media-card[data-log-id]").forEach((card) => {
-    if (card.dataset.logId) loadedLogIds.add(String(card.dataset.logId));
+  const mountedCards = new Map(); // index -> HTMLElement
+  const mountedRows = new Map(); // rowIndex -> HTMLElement
+
+  const vState = {
+    renderedStart: -1,
+    renderedEnd: -1,
+    renderedStartRow: -1,
+    renderedEndRow: -1,
+    renderedTotalRows: 0,
+    gridTopDoc: 0,
+    lastGridWidth: libraryGrid.clientWidth || 0,
+    colCount: 4,
+    colGap: 16,
+    rowHeight: 340,
+    rowGap: 16,
+    isMeasured: false,
+    scrollRafId: null,
+  };
+
+  // Extract SSR cards into allItems while reusing their existing DOM nodes
+  const initialCards = Array.from(libraryGrid.querySelectorAll(".media-card[data-log-id]"));
+  initialCards.forEach((card) => {
+    const lid = String(card.dataset.logId || "");
+    if (!lid || loadedLogIds.has(lid)) return;
+    loadedLogIds.add(lid);
+    const titleEl = card.querySelector(".card-title-link");
+    const typeEl = card.querySelector(".type-badge");
+    const statusEl = card.querySelector(".status-pill");
+    const imgEl = card.querySelector(".cover img");
+    const rwEl = card.querySelector(".card-meta .rewatch, .card-meta .rewatch-zero");
+    const rateVal = parseFloat(card.dataset.rate || "0");
+    const rwMatch = rwEl ? (rwEl.textContent || "").match(/\d+/) : null;
+    const statusClass = statusEl
+      ? (Array.from(statusEl.classList).find((c) => c.startsWith("status-") && c !== "status-pill") || "status-unknown")
+      : "status-unknown";
+
+    card.dataset.itemIndex = String(allItems.length);
+    mountedCards.set(allItems.length, card);
+    allItems.push({
+      log_id: lid,
+      title: titleEl ? titleEl.textContent.trim() : "Untitled",
+      media_type: card.dataset.type || "",
+      media_type_display: typeEl ? typeEl.textContent.trim() : "Media",
+      status: card.dataset.status || "",
+      status_display: statusEl ? statusEl.textContent.trim() : "",
+      status_slug: statusClass.replace(/^status-/, ""),
+      personal_rate: rateVal > 0 ? rateVal : null,
+      rewatch_count: rwMatch ? parseInt(rwMatch[0], 10) : 0,
+      image: imgEl ? imgEl.getAttribute("src") || "" : "",
+      detail_url: titleEl ? (titleEl.getAttribute("href") || "").split("?")[0] : "#",
+    });
   });
+  vState.renderedStart = 0;
+  vState.renderedEnd = allItems.length;
 
   function escapeHtml(str) {
     if (str === null || str === undefined) return "";
@@ -151,6 +207,14 @@ if (document.readyState === "loading") {
     return query ? `${basePath}?${query}` : basePath;
   }
 
+  function buildCardHref(baseHref) {
+    const returnUrl = buildLibraryReturnUrl();
+    const basePath = window.location.pathname || "/library/";
+    const hasActiveFilters = returnUrl !== basePath;
+    if (!baseHref || baseHref === "#") return "#";
+    return hasActiveFilters ? `${baseHref}?back=${encodeURIComponent(returnUrl)}` : baseHref;
+  }
+
   function syncUrlAndCardLinks() {
     const returnUrl = buildLibraryReturnUrl();
     if (window.history && typeof window.history.replaceState === "function") {
@@ -159,17 +223,19 @@ if (document.readyState === "loading") {
 
     const basePath = window.location.pathname || "/library/";
     const hasActiveFilters = returnUrl !== basePath;
-    libraryGrid.querySelectorAll(".card-cover-link, .card-title-link").forEach((link) => {
-      if (!link.dataset.baseHref) {
-        link.dataset.baseHref = link.getAttribute("href") || "";
-      }
-      const baseHref = link.dataset.baseHref;
-      if (!baseHref) return;
-      link.setAttribute(
-        "href",
-        hasActiveFilters ? `${baseHref}?back=${encodeURIComponent(returnUrl)}` : baseHref
-      );
-    });
+    for (const card of mountedCards.values()) {
+      card.querySelectorAll(".card-cover-link, .card-title-link").forEach((link) => {
+        if (!link.dataset.baseHref) {
+          link.dataset.baseHref = (link.getAttribute("href") || "").split("?")[0];
+        }
+        const baseHref = link.dataset.baseHref;
+        if (!baseHref) return;
+        link.setAttribute(
+          "href",
+          hasActiveFilters ? `${baseHref}?back=${encodeURIComponent(returnUrl)}` : baseHref
+        );
+      });
+    }
   }
 
   function updatePaginationUi() {
@@ -196,16 +262,17 @@ if (document.readyState === "loading") {
     }
   }
 
-  function renderCardHtml(item) {
+  function buildCardElement(item, index, disableAnim = false) {
     const title = escapeHtml(item.title || "Untitled");
-    const detailUrl = escapeHtml(safeRelativeUrl(item.detail_url));
+    const baseDetailUrl = safeRelativeUrl(item.detail_url);
+    const detailHref = escapeHtml(buildCardHref(baseDetailUrl));
     const safeImg = safeImageUrl(item.image);
     const typeDisp = escapeHtml(item.media_type_display || "Media");
     const statusDisp = escapeHtml(item.status_display || "");
     const statusSlug = escapeHtml(item.status_slug || "unknown");
 
     const coverHtml = safeImg
-      ? `<img src="${escapeHtml(safeImg)}" alt="${title}" loading="lazy" decoding="async">`
+      ? `<img src="${escapeHtml(safeImg)}" alt="${title}" loading="lazy" decoding="async" width="180" height="270">`
       : `<div class="cover-placeholder">${title}</div>`;
 
     const rateHtml = item.personal_rate
@@ -217,40 +284,273 @@ if (document.readyState === "loading") {
       ? `<span class="rewatch">${rw} rewatch${rw === 1 ? "" : "es"}</span>`
       : `<span class="rewatch-zero">0 rewatches</span>`;
 
-    return `
-      <div class="media-card" data-log-id="${escapeHtml(item.log_id)}" data-type="${escapeHtml(item.media_type || "")}" data-status="${escapeHtml(item.status || "")}">
-        <a href="${detailUrl}" class="cover card-cover-link" title="View details for ${title}">
-          ${coverHtml}
-          <span class="type-badge">${typeDisp}</span>
-        </a>
-        <div class="card-body">
-          <h3 class="card-title">
-            <a href="${detailUrl}" class="card-title-link" title="${title}">${title}</a>
-          </h3>
-          <span class="status-pill status-${statusSlug}">${statusDisp}</span>
-          <div class="card-meta">
-            ${rateHtml}
-            ${rewatchHtml}
-          </div>
+    const card = document.createElement("div");
+    card.className = "media-card";
+    card.dataset.itemIndex = String(index);
+    card.dataset.logId = String(item.log_id);
+    card.dataset.type = item.media_type || "";
+    card.dataset.status = item.status || "";
+    if (disableAnim) {
+      card.style.animation = "none";
+    }
+    card.innerHTML = `
+      <a href="${detailHref}" data-base-href="${escapeHtml(baseDetailUrl)}" class="cover card-cover-link" title="View details for ${title}">
+        ${coverHtml}
+        <span class="type-badge">${typeDisp}</span>
+      </a>
+      <div class="card-body">
+        <h3 class="card-title">
+          <a href="${detailHref}" data-base-href="${escapeHtml(baseDetailUrl)}" class="card-title-link" title="${title}">${title}</a>
+        </h3>
+        <span class="status-pill status-${statusSlug}">${statusDisp}</span>
+        <div class="card-meta">
+          ${rateHtml}
+          ${rewatchHtml}
         </div>
       </div>
     `;
+    if (fallbackImg) {
+      const img = card.querySelector(".cover img");
+      if (img) {
+        img.dataset.fallbackBound = "true";
+        img.addEventListener("error", () => {
+          if (img.src !== fallbackImg) img.src = fallbackImg;
+        }, { once: true });
+      }
+    }
+    return card;
   }
 
-  function attachFallbackImages(rootEl) {
-    if (!fallbackImg) return;
-    rootEl.querySelectorAll(".cover img").forEach((img) => {
-      if (img.dataset.fallbackBound) return;
-      img.dataset.fallbackBound = "true";
-      img.addEventListener("error", () => {
-        if (img.src !== fallbackImg) {
-          img.src = fallbackImg;
+  function measureLibraryGeometry() {
+    if (!libraryGrid.isConnected || allItems.length === 0) return;
+
+    libraryGrid.classList.remove("is-virtualized");
+    libraryGrid.style.height = "";
+
+    let sample = null;
+    for (const child of libraryGrid.children) {
+      if (child.classList.contains("media-card")) {
+        sample = child;
+        break;
+      }
+    }
+    let tempSeed = null;
+    if (!sample) {
+      tempSeed = buildCardElement(allItems[0], 0, true);
+      libraryGrid.appendChild(tempSeed);
+      sample = tempSeed;
+    }
+
+    const rect = libraryGrid.getBoundingClientRect();
+    vState.gridTopDoc = rect.top + (window.scrollY || window.pageYOffset || 0);
+    vState.lastGridWidth = Math.round(rect.width) || vState.lastGridWidth;
+
+    const cs = window.getComputedStyle(libraryGrid);
+    const cols = (cs.gridTemplateColumns || "").split(" ").map((s) => s.trim()).filter(Boolean).length;
+    if (cols > 0) vState.colCount = cols;
+
+    const colGap = parseFloat(cs.columnGap || cs.gap || "16");
+    if (Number.isFinite(colGap) && colGap >= 0) vState.colGap = colGap;
+
+    const rowGap = parseFloat(cs.rowGap || cs.gap || "16");
+    if (Number.isFinite(rowGap) && rowGap >= 0) vState.rowGap = rowGap;
+
+    if (sample) {
+      const h = sample.getBoundingClientRect().height;
+      if (Number.isFinite(h) && h > 180) vState.rowHeight = h;
+    }
+
+    if (tempSeed) {
+      tempSeed.remove();
+    }
+    vState.isMeasured = true;
+  }
+
+  function clearMountedLibraryCards() {
+    for (const rowEl of mountedRows.values()) {
+      rowEl.remove();
+    }
+    mountedRows.clear();
+    for (const card of mountedCards.values()) {
+      card.remove();
+    }
+    mountedCards.clear();
+    vState.renderedStart = -1;
+    vState.renderedEnd = -1;
+    vState.renderedStartRow = -1;
+    vState.renderedEndRow = -1;
+    vState.renderedTotalRows = 0;
+    vState.isMeasured = false;
+    libraryGrid.textContent = "";
+    libraryGrid.classList.remove("is-virtualized");
+    libraryGrid.style.height = "";
+  }
+
+  function renderLibraryWindow(forceMeasure = false) {
+    const total = allItems.length;
+    if (total === 0) {
+      clearMountedLibraryCards();
+      return;
+    }
+
+    if (total <= VIRTUALIZE_THRESHOLD) {
+      if (
+        libraryGrid.classList.contains("is-virtualized") ||
+        mountedRows.size > 0 ||
+        mountedCards.size > total ||
+        vState.renderedStart > 0
+      ) {
+        clearMountedLibraryCards();
+      }
+      const frag = document.createDocumentFragment();
+      for (let i = 0; i < total; i++) {
+        if (!mountedCards.has(i)) {
+          const card = buildCardElement(allItems[i], i, i < vState.renderedEnd);
+          mountedCards.set(i, card);
+          frag.appendChild(card);
         }
-      }, { once: true });
+      }
+      if (frag.childNodes.length > 0) {
+        libraryGrid.appendChild(frag);
+      }
+      vState.renderedStart = 0;
+      vState.renderedEnd = total;
+      vState.renderedStartRow = -1;
+      vState.renderedEndRow = -1;
+      vState.renderedTotalRows = 0;
+      return;
+    }
+
+    const enteringVirtualized = !libraryGrid.classList.contains("is-virtualized");
+    const needsMeasure = forceMeasure || enteringVirtualized || !vState.isMeasured || vState.gridTopDoc === 0;
+    if (needsMeasure) {
+      clearMountedLibraryCards();
+      measureLibraryGeometry();
+    }
+
+    libraryGrid.classList.add("is-virtualized");
+
+    const cols = Math.max(1, vState.colCount);
+    const totalRows = Math.ceil(total / cols);
+    const stride = vState.rowHeight + vState.rowGap;
+    const totalHeight = Math.max(0, totalRows * vState.rowHeight + Math.max(0, totalRows - 1) * vState.rowGap);
+
+    if (needsMeasure || totalRows !== vState.renderedTotalRows || !libraryGrid.style.height) {
+      libraryGrid.style.height = `${Math.round(totalHeight)}px`;
+    }
+
+    const scrollY = window.scrollY || window.pageYOffset || 0;
+    const viewportHeight = window.innerHeight || 800;
+    const visibleTopPx = Math.max(0, scrollY - vState.gridTopDoc);
+    const visibleBottomPx = Math.max(0, scrollY + viewportHeight - vState.gridTopDoc);
+
+    const visibleStartRow = Math.max(0, Math.floor(visibleTopPx / stride));
+    const visibleEndRow = Math.min(totalRows, Math.ceil(visibleBottomPx / stride));
+
+    const activeCard = document.activeElement && document.activeElement.closest
+      ? document.activeElement.closest(".media-card[data-item-index]")
+      : null;
+    let focusedRow = -1;
+    if (activeCard && libraryGrid.contains(activeCard)) {
+      const activeIdx = parseInt(activeCard.dataset.itemIndex || "-1", 10);
+      if (activeIdx >= 0 && activeIdx < total) {
+        focusedRow = Math.floor(activeIdx / cols);
+      }
+    }
+    const activeOutsideMounted = focusedRow >= 0 && !mountedRows.has(focusedRow);
+
+    if (
+      !needsMeasure &&
+      !activeOutsideMounted &&
+      vState.renderedTotalRows === totalRows &&
+      vState.renderedStartRow >= 0 &&
+      visibleStartRow >= (vState.renderedStartRow === 0 ? 0 : vState.renderedStartRow + HYSTERESIS_MARGIN) &&
+      visibleEndRow <= (vState.renderedEndRow === totalRows ? totalRows : vState.renderedEndRow - HYSTERESIS_MARGIN)
+    ) {
+      return;
+    }
+
+    let startRow = Math.max(0, visibleStartRow - OVERSCAN_ROWS);
+    let endRow = Math.min(totalRows, visibleEndRow + OVERSCAN_ROWS);
+    if (endRow <= startRow) {
+      endRow = Math.min(totalRows, startRow + OVERSCAN_ROWS * 2 + 1);
+    }
+
+    const startIdx = startRow * cols;
+    const endIdx = Math.min(total, endRow * cols);
+
+    if (!needsMeasure && vState.renderedTotalRows === totalRows && startIdx === vState.renderedStart && endIdx === vState.renderedEnd) {
+      return;
+    }
+
+    for (const [r, rowEl] of mountedRows.entries()) {
+      if (r < startRow || r >= endRow) {
+        if (r === focusedRow) continue;
+        for (const card of rowEl.children) {
+          const idx = parseInt(card.dataset.itemIndex || "-1", 10);
+          if (idx >= 0) mountedCards.delete(idx);
+        }
+        rowEl.remove();
+        mountedRows.delete(r);
+      }
+    }
+
+    let anchor = null;
+    if (focusedRow >= endRow && mountedRows.has(focusedRow)) {
+      anchor = mountedRows.get(focusedRow);
+    }
+
+    for (let r = endRow - 1; r >= startRow; r--) {
+      const rowFirstIdx = r * cols;
+      const rowLastIdx = Math.min(total, (r + 1) * cols);
+      let rowEl = mountedRows.get(r);
+      if (!rowEl) {
+        rowEl = document.createElement("div");
+        rowEl.className = "library-virtual-row";
+        rowEl.dataset.rowIndex = String(r);
+        rowEl.style.transform = `translateY(${Math.round(r * stride)}px)`;
+        rowEl.style.height = `${Math.round(vState.rowHeight)}px`;
+        rowEl.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+        rowEl.style.columnGap = `${vState.colGap}px`;
+        const rowFrag = document.createDocumentFragment();
+        for (let idx = rowFirstIdx; idx < rowLastIdx; idx++) {
+          const card = buildCardElement(allItems[idx], idx, true);
+          mountedCards.set(idx, card);
+          rowFrag.appendChild(card);
+        }
+        rowEl.appendChild(rowFrag);
+        mountedRows.set(r, rowEl);
+        libraryGrid.insertBefore(rowEl, anchor);
+      } else {
+        const expectedCount = rowLastIdx - rowFirstIdx;
+        if (rowEl.childElementCount < expectedCount) {
+          for (let idx = rowFirstIdx + rowEl.childElementCount; idx < rowLastIdx; idx++) {
+            const card = buildCardElement(allItems[idx], idx, true);
+            mountedCards.set(idx, card);
+            rowEl.appendChild(card);
+          }
+        }
+      }
+      anchor = rowEl;
+    }
+
+    vState.renderedStart = startIdx;
+    vState.renderedEnd = endIdx;
+    vState.renderedStartRow = startRow;
+    vState.renderedEndRow = endRow;
+    vState.renderedTotalRows = totalRows;
+  }
+
+  function scheduleLibraryVirtualRender(forceMeasure = false) {
+    if (vState.scrollRafId !== null) return;
+    vState.scrollRafId = window.requestAnimationFrame(() => {
+      vState.scrollRafId = null;
+      renderLibraryWindow(forceMeasure);
     });
   }
 
   function showSkeletonCards(count, append) {
+    if (append) return;
     const html = Array.from({ length: count }, () => `
       <div class="library-skeleton-card" aria-hidden="true">
         <div class="library-skeleton-cover"></div>
@@ -259,11 +559,8 @@ if (document.readyState === "loading") {
       </div>
     `).join("");
 
-    if (append) {
-      libraryGrid.insertAdjacentHTML("beforeend", html);
-    } else {
-      libraryGrid.innerHTML = html;
-    }
+    clearMountedLibraryCards();
+    libraryGrid.innerHTML = html;
   }
 
   function removeSkeletonCards() {
@@ -296,7 +593,6 @@ if (document.readyState === "loading") {
         loadMoreBtn.disabled = true;
         loadMoreBtn.textContent = "Loading…";
       }
-      showSkeletonCards(4, true);
     } else {
       if (noMatchState) noMatchState.style.display = "none";
       showSkeletonCards(8, false);
@@ -322,39 +618,46 @@ if (document.readyState === "loading") {
       removeSkeletonCards();
 
       if (!append) {
+        clearMountedLibraryCards();
         libraryGrid.innerHTML = "";
+        allItems.length = 0;
         loadedLogIds.clear();
+        vState.gridTopDoc = 0;
       }
 
       const items = Array.isArray(data.items) ? data.items : [];
-      const firstNewMarker = loadedLogIds.size;
-      const newHtml = [];
+      const firstNewIdx = allItems.length;
+      let addedNewCount = 0;
       items.forEach((item) => {
         const lid = String(item.log_id);
         if (!loadedLogIds.has(lid)) {
           loadedLogIds.add(lid);
-          newHtml.push(renderCardHtml(item));
+          allItems.push(item);
+          addedNewCount++;
         }
       });
-
-      if (newHtml.length > 0) {
-        libraryGrid.insertAdjacentHTML("beforeend", newHtml.join(""));
-        attachFallbackImages(libraryGrid);
-      }
 
       currentPage = data.page || page;
       hasNext = Boolean(data.has_next);
       totalMatching = Number(data.total_matching) || 0;
-      loadedThrough = loadedLogIds.size;
+      loadedThrough = allItems.length;
 
+      renderLibraryWindow(!append);
       updatePaginationUi();
       syncUrlAndCardLinks();
       announce(`Showing ${loadedThrough} of ${totalMatching} matching titles.`);
 
-      if (focusNew && append && newHtml.length > 0) {
-        const allCards = libraryGrid.querySelectorAll(".media-card");
-        const firstNewCard = allCards[firstNewMarker];
-        const link = firstNewCard?.querySelector(".card-title-link");
+      if (focusNew && append && addedNewCount > 0) {
+        let targetCard = mountedCards.get(firstNewIdx);
+        if (!targetCard && allItems.length > VIRTUALIZE_THRESHOLD) {
+          const cols = Math.max(1, vState.colCount);
+          const stride = vState.rowHeight + vState.rowGap;
+          const targetTop = vState.gridTopDoc + Math.floor(firstNewIdx / cols) * stride;
+          window.scrollTo({ top: Math.max(0, targetTop - 120), behavior: "instant" });
+          renderLibraryWindow(false);
+          targetCard = mountedCards.get(firstNewIdx);
+        }
+        const link = targetCard?.querySelector(".card-title-link");
         if (link) link.focus({ preventScroll: false });
       }
     } catch (err) {
@@ -539,6 +842,31 @@ if (document.readyState === "loading") {
       );
     } catch (err) {}
   });
+
+  window.addEventListener("scroll", () => {
+    if (allItems.length > VIRTUALIZE_THRESHOLD) {
+      scheduleLibraryVirtualRender(false);
+    }
+  }, { passive: true });
+
+  window.addEventListener("resize", () => {
+    if (allItems.length > VIRTUALIZE_THRESHOLD) {
+      scheduleLibraryVirtualRender(true);
+    }
+  }, { passive: true });
+
+  if ("ResizeObserver" in window) {
+    const gridRo = new ResizeObserver((entries) => {
+      const w = entries[0] ? Math.round(entries[0].contentRect.width) : libraryGrid.clientWidth;
+      if (w > 0 && w !== vState.lastGridWidth) {
+        vState.lastGridWidth = w;
+        if (allItems.length > VIRTUALIZE_THRESHOLD) {
+          scheduleLibraryVirtualRender(true);
+        }
+      }
+    });
+    gridRo.observe(libraryGrid);
+  }
 
   updatePaginationUi();
   syncUrlAndCardLinks();
