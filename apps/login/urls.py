@@ -1,16 +1,17 @@
 from django.urls import path, reverse_lazy
 from django.contrib.auth import views as auth_views
 from .forms import CustomPasswordResetForm, CustomSetPasswordForm
+from .views import RateLimitedLoginView, RateLimitedPasswordResetView
 
 app_name = "login"
 
 urlpatterns = [
-    path("", auth_views.LoginView.as_view(template_name="login/login.html", redirect_authenticated_user=True), name="login"),
+    path("", RateLimitedLoginView.as_view(template_name="login/login.html", redirect_authenticated_user=True), name="login"),
     path("logout/", auth_views.LogoutView.as_view(), name="logout"),
 
     path(
         "password-reset/",
-        auth_views.PasswordResetView.as_view(
+        RateLimitedPasswordResetView.as_view(
             template_name="login/password_reset_form.html",
             email_template_name="login/password_reset_email.txt",
             html_email_template_name="login/password_reset_email.html",

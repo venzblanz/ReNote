@@ -11,8 +11,8 @@ def profile_view(request):
     profile, created = Profile.objects.get_or_create(user=request.user)
 
     if request.method == 'POST':
-        profile.profile_name = request.POST.get('profile_name', '').strip()
-        profile.bio = request.POST.get('bio', '').strip()
+        profile.profile_name = request.POST.get('profile_name', '').strip()[:30]
+        profile.bio = request.POST.get('bio', '').strip()[:200]
         selected_avatar = request.POST.get('profile_image', '').strip()
         if selected_avatar and selected_avatar in AVAILABLE_AVATARS:
             profile.profile_image = selected_avatar

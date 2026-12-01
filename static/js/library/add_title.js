@@ -107,6 +107,13 @@
     `;
   }
 
+  function safeImageUrl(url) {
+    if (!url || typeof url !== 'string') return '';
+    const trimmed = url.trim();
+    if (!trimmed || /[\s"'<>()`\\]/.test(trimmed)) return '';
+    return /^https?:\/\//i.test(trimmed) ? trimmed : '';
+  }
+
   function renderCard(item, csrfToken) {
     const title = item.media_title || 'Untitled';
     const escapedTitle = escapeHtml(title);
@@ -118,9 +125,10 @@
       ? `<span class="card-rating">★ ${escapeHtml(item.media_rate)}</span>`
       : '';
     const desc = escapeHtml(truncateWords(item.media_description, 25));
+    const safeImg = safeImageUrl(item.media_image);
 
-    const coverHtml = item.media_image
-      ? `<img src="${escapeHtml(item.media_image)}" alt="${escapedTitle}" loading="lazy">`
+    const coverHtml = safeImg
+      ? `<img src="${escapeHtml(safeImg)}" alt="${escapedTitle}" loading="lazy">`
       : `<div class="cover-placeholder">${escapedTitle}</div>`;
 
     const genreInputs = (item.genre || [])
@@ -142,12 +150,12 @@
           </div>
           <p class="card-desc">${desc}</p>
           <form method="post" action="/library/save/" class="add-form">
-            <input type="hidden" name="csrfmiddlewaretoken" value="${csrfToken}">
+            <input type="hidden" name="csrfmiddlewaretoken" value="${escapeHtml(csrfToken)}">
             <input type="hidden" name="external_id" value="${escapeHtml(item.external_id || '')}">
             <input type="hidden" name="media_type" value="${escapeHtml(mediaType)}">
             <input type="hidden" name="media_title" value="${escapedTitle}">
             <input type="hidden" name="media_description" value="${escapeHtml(item.media_description || '')}">
-            <input type="hidden" name="media_image" value="${escapeHtml(item.media_image || '')}">
+            <input type="hidden" name="media_image" value="${escapeHtml(safeImg)}">
             <input type="hidden" name="media_release_date" value="${escapeHtml(item.media_release_date || '')}">
             <input type="hidden" name="media_rate" value="${escapeHtml(item.media_rate || '')}">
             ${genreInputs}

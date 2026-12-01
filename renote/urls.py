@@ -28,15 +28,16 @@ urlpatterns = [
     # SEO & Search Engine Crawlers
     path('robots.txt', home_views.robots_txt_view, name='robots_txt'),
     path('sitemap.xml', home_views.sitemap_xml_view, name='sitemap_xml'),
-
-    # Dedicated error preview routes (convenient in development)
-    path('404/', home_views.custom_404_view, name='preview_404'),
-    path('500/', home_views.custom_500_view, name='preview_500'),
-    path('403/', home_views.custom_403_view, name='preview_403'),
-    path('400/', home_views.custom_400_view, name='preview_400'),
 ]
 
-urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
+if settings.DEBUG:
+    urlpatterns += [
+        path('404/', home_views.custom_404_view, name='preview_404'),
+        path('500/', home_views.custom_500_view, name='preview_500'),
+        path('403/', home_views.custom_403_view, name='preview_403'),
+        path('400/', home_views.custom_400_view, name='preview_400'),
+    ]
+    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
 
 # Production error handlers (activated when DEBUG = False)
 handler404 = 'apps.home.views.custom_404_view'

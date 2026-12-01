@@ -1,9 +1,10 @@
-import json
 from datetime import datetime
+from xml.sax.saxutils import escape as xml_escape
 from django.shortcuts import render
 from django.http import HttpResponse
 from django.contrib.auth.decorators import login_required
 from apps.user_library_log.models import UserLibraryLog
+from renote.security import sanitize_image_url
 
 
 @login_required
@@ -72,6 +73,7 @@ def home_view(request):
         fav_logs = list(user_logs.order_by('-rewatch_count', '-date_added'))
 
     featured_log = fav_logs[0] if fav_logs else None
+    featured_image = sanitize_image_url(featured_log.media.media_image) if featured_log else ''
     top_favorites = fav_logs[:6]
 
     top_favorites_data = []
@@ -85,7 +87,7 @@ def home_view(request):
             'title': f.media.media_title,
             'type': (f.media.media_type or '').title(),
             'type_upper': media_type_upper,
-            'image': f.media.media_image or '',
+            'image': sanitize_image_url(f.media.media_image),
             'rate': f.personal_rate or 0,
             'status': (f.status or '').title(),
             'status_upper': status_upper,
@@ -101,12 +103,17 @@ def home_view(request):
     rewatch_logs.sort(key=lambda x: x.rewatch_count, reverse=True)
     leaderboard = rewatch_logs[:5]
 
+    logs_list = list(user_logs)
+    for log in logs_list:
+        log.safe_image = sanitize_image_url(log.media.media_image)
+
     context = {
-        'logs': user_logs,
+        'logs': logs_list,
         'spotlight_log': featured_log,
         'featured_log': featured_log,
+        'featured_image': featured_image,
         'top_favorites': top_favorites,
-        'top_favorites_json': json.dumps(top_favorites_data),
+        'top_favorites_data': top_favorites_data,
         'total_count': total_count,
         'in_progress_count': in_progress_count,
         'rewatched_media_count': rewatched_media_count,
@@ -189,7 +196,7 @@ def sitemap_xml_view(request):
 
     for r in routes:
         xml_lines.append("  <url>")
-        xml_lines.append(f"    <loc>{r['loc']}</loc>")
+        xml_lines.append(f"    <loc>{xml_escape(r['loc'])}</loc>")
         xml_lines.append(f"    <lastmod>{today}</lastmod>")
         xml_lines.append(f"    <changefreq>{r['changefreq']}</changefreq>")
         xml_lines.append(f"    <priority>{r['priority']}</priority>")

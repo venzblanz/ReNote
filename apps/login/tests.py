@@ -1,6 +1,7 @@
 from unittest.mock import patch
 from django.test import TestCase, override_settings
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.urls import reverse
 from django.core import mail
 
@@ -9,6 +10,7 @@ User = get_user_model()
 
 class PasswordResetTests(TestCase):
     def setUp(self):
+        cache.clear()
         self.user = User.objects.create_user(
             username="testuser",
             email="testuser@example.com",
@@ -16,6 +18,9 @@ class PasswordResetTests(TestCase):
         )
         self.reset_url = reverse("login:password_reset")
         self.reset_done_url = reverse("login:password_reset_done")
+
+    def tearDown(self):
+        cache.clear()
 
     @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
     def test_password_reset_success_sends_email(self):
@@ -50,3 +55,56 @@ class PasswordResetTests(TestCase):
 
         self.assertRedirects(response, self.reset_done_url)
         self.assertTrue(any("Failed to send password reset email" in log for log in cm.output))
+
+
+class AuthRateLimitAndUsernameValidationTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.user = User.objects.create_user(
+            username="valid_user1",
+            email="valid_user1@example.com",
+            password="StrongPass99!@#",
+        )
+
+    def tearDown(self):
+        cache.clear()
+
+    def test_login_rate_limiting_returns_429(self):
+        url = reverse("login:login")
+        for i in range(10):
+            resp = self.client.post(url, {"username": "valid_user1", "password": "wrong"})
+            self.assertEqual(resp.status_code, 200)
+        resp_blocked = self.client.post(url, {"username": "valid_user1", "password": "wrong"})
+        self.assertEqual(resp_blocked.status_code, 429)
+
+    @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+    def test_password_reset_rate_limiting_returns_429(self):
+        url = reverse("login:password_reset")
+        for _ in range(3):
+            resp = self.client.post(url, {"email": "valid_user1@example.com"})
+            self.assertEqual(resp.status_code, 302)
+        resp_blocked = self.client.post(url, {"email": "valid_user1@example.com"})
+        self.assertEqual(resp_blocked.status_code, 429)
+
+    def test_register_rejects_unicode_spoof_and_rate_limits(self):
+        url = reverse("register:register")
+        # Cyrillic homoglyph / bidi control / oversized username rejected cleanly
+        for bad_name in ("аdmin123", "user\u202ename", "u" * 35):
+            resp = self.client.post(
+                url,
+                {
+                    "username": bad_name,
+                    "email": "newu@example.com",
+                    "password1": "StrongPass99!@#",
+                    "password2": "StrongPass99!@#",
+                    "terms": "on",
+                },
+            )
+            self.assertEqual(resp.status_code, 200)
+            self.assertFalse(User.objects.filter(email="newu@example.com").exists())
+
+        # Exhaust remaining IP registration budget (5 total allowed per 15m)
+        for i in range(2):
+            self.client.post(url, {"username": "xx"})
+        resp_blocked = self.client.post(url, {"username": "xx"})
+        self.assertEqual(resp_blocked.status_code, 429)

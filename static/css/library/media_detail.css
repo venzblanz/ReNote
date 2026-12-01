@@ -50,9 +50,11 @@ html {
 .detail-shell {
   position: relative;
   z-index: 2;
-  max-width: 1200px;
+  max-width: none;
+  width: 100%;
   margin: 0 auto;
-  padding: calc(72px + 24px) 24px 80px;
+  padding: calc(72px + 24px) var(--gutter, 28px) 80px;
+  box-sizing: border-box;
 }
 
 .detail-top-nav {

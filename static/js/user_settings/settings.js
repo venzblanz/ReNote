@@ -15,7 +15,7 @@ navItems.forEach((item) => {
 });
 
 const initialSection = window.location.hash.replace("#", "");
-if (initialSection && document.querySelector(`.settings-nav-item[data-section="${initialSection}"]`)) {
+if (initialSection && Array.from(navItems).some((item) => item.dataset.section === initialSection)) {
   showSection(initialSection);
 }
 
@@ -109,7 +109,7 @@ const deactivateAccountForm = document.getElementById("deactivateAccountForm");
 if (deactivateBtn && deactivateAccountForm) {
   deactivateBtn.addEventListener("click", () => {
     const confirmed = confirm(
-      "Are you sure you want to temporarily deactivate your account? You can reactivate anytime by logging back in."
+      "Are you sure you want to deactivate your account? Sign-in will be disabled until reactivated by support."
     );
     if (confirmed) {
       deactivateAccountForm.submit();

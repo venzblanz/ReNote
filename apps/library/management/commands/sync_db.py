@@ -1,3 +1,4 @@
+import logging
 from django.core.management.base import BaseCommand
 from django.conf import settings
 from django.db import connections
@@ -8,18 +9,21 @@ from apps.accounts.models import User
 from apps.media_catalog.models import Media
 from apps.user_library_log.models import UserLibraryLog, LibraryFolder, FolderItem
 
+logger = logging.getLogger(__name__)
+
 def run_database_sync():
     if 'supabase' not in settings.DATABASES:
         return {
             'success': False,
-            'error': 'Supabase database is not configured. Ensure that the SUPABASE_DB_URL in the .env file is available and correct.'
+            'error': 'Cloud database sync is not configured for this environment.'
         }
     try:
         connections['supabase'].ensure_connection()
-    except OperationalError as e:
+    except OperationalError:
+        logger.exception('Failed to connect to Supabase database during sync')
         return {
             'success': False,
-            'error': f'Cannot establish connection to the Supabase database: {str(e)}'
+            'error': 'Unable to establish a connection to the cloud database.'
         }
 
     stats = {
@@ -137,26 +141,25 @@ def run_database_sync():
 
         elif l_log and r_log:
             if l_log.updated_at > r_log.updated_at:
-                if l_log.updated_at > r_log.updated_at:
-                    r_log.personal_rate = l_log.personal_rate
-                    r_log.status = l_log.status
-                    r_log.rewatch_count = l_log.rewatch_count
-                    r_log.media_note = l_log.media_note
-                    r_log.is_favorite = l_log.is_favorite
-                    r_log.is_deleted = l_log.is_deleted
-                    r_log.save(using='supabase')
-                    stats['logs_synced'] += 1
-                    stats['pushed'] += 1
-                elif r_log.updated_at > l_log.updated_at:
-                    l_log.personal_rate = r_log.personal_rate
-                    l_log.status = r_log.status
-                    l_log.rewatch_count = r_log.rewatch_count
-                    l_log.media_note = r_log.media_note
-                    l_log.is_favorite = r_log.is_favorite
-                    l_log.is_deleted = r_log.is_deleted
-                    l_log.save(using='default')
-                    stats['logs_synced'] += 1
-                    stats['pulled'] += 1
+                r_log.personal_rate = l_log.personal_rate
+                r_log.status = l_log.status
+                r_log.rewatch_count = l_log.rewatch_count
+                r_log.media_note = l_log.media_note
+                r_log.is_favorite = l_log.is_favorite
+                r_log.is_deleted = l_log.is_deleted
+                r_log.save(using='supabase')
+                stats['logs_synced'] += 1
+                stats['pushed'] += 1
+            elif r_log.updated_at > l_log.updated_at:
+                l_log.personal_rate = r_log.personal_rate
+                l_log.status = r_log.status
+                l_log.rewatch_count = r_log.rewatch_count
+                l_log.media_note = r_log.media_note
+                l_log.is_favorite = r_log.is_favorite
+                l_log.is_deleted = r_log.is_deleted
+                l_log.save(using='default')
+                stats['logs_synced'] += 1
+                stats['pulled'] += 1
 
     local_items = {}
     for item in FolderItem.objects.using('default').select_related('folder__user', 'library_log__media').all():
@@ -313,7 +316,7 @@ def run_database_sync():
 
         if r_sett and not l_sett:
             if l_user:
-                UserSettings.objects.create(
+                UserSettings.objects.using('default').create(
                     user = l_user,
                     dark_mode = r_sett.dark_mode,
                     email_notification = r_sett.email_notification,
@@ -321,7 +324,7 @@ def run_database_sync():
                 stats['pulled'] += 1
         elif l_sett and not r_sett:
             if r_user:
-                UserSettings.objects.create(
+                UserSettings.objects.using('supabase').create(
                     user = r_user,
                     dark_mode = l_sett.dark_mode,
                     email_notification = l_sett.email_notification,

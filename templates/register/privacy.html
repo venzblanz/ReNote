@@ -2,8 +2,8 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <link rel="icon" type="image/png" href="{% static 'images/renote_lotus_badge.png' %}?v=2">
-  <link rel="apple-touch-icon" href="{% static 'images/renote_lotus_badge.png' %}?v=2">
+  <link rel="icon" type="image/png" href="{% static 'images/renote_lotus_tab.png' %}?v=3">
+  <link rel="apple-touch-icon" href="{% static 'images/renote_lotus_tab.png' %}?v=3">
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Privacy Policy - renote</title>
@@ -98,25 +98,27 @@
         <li>Cross-Site Request Forgery (CSRF) protection is enforced across all state-changing forms and API actions.</li>
         <li>Database credentials and application secrets are decoupled from application code and stored securely in environment variables.</li>
       </ul>
-      <h2><span class="legal-section-num">6.</span> Third-Party Media APIs</h2>
+      <h2><span class="legal-section-num">6.</span> Third-Party Media APIs &amp; Service Providers</h2>
       <p>
-        When you search for a title or browse catalogs, renote queries public metadata APIs (such as Jikan/MyAnimeList and TMDb)
-        to fetch synopsis details, genres, and cover images. These catalog queries are performed server-side and never transmit your
-        username, email, or personal identity to external third parties.
+        When you search for a title or browse catalogs, renote queries public metadata APIs (such as AniList, Kitsu, Jikan/MyAnimeList, TMDb, IMDb suggestion feeds, and Open Library)
+        to fetch synopsis details, genres, and cover images. These catalog queries are performed server-side and do not transmit your
+        username or email to external catalog providers. Pages also load web typography from Google Fonts (which receives standard browser request metadata such as IP address and User-Agent)
+        and cover artwork hosted by those media providers. When deployed online, infrastructure, database hosting, and transactional password-reset emails may be processed via hosting and email delivery providers (such as Render, Supabase, and Brevo, Resend, or SendGrid).
       </p>
-      <h2><span class="legal-section-num">7.</span> Your Rights & Data Autonomy (GDPR / CCPA)</h2>
+      <h2><span class="legal-section-num">7.</span> Your Rights &amp; Data Autonomy</h2>
       <p>
-        Regardless of your geographic location, renote affords all users comprehensive data rights:
+        Regardless of your geographic location, renote provides direct self-service controls for your account data:
       </p>
       <ul>
         <li><strong>Right to Access:</strong> You can review your entire library, ratings, and profile information at any time directly through your dashboard.</li>
         <li><strong>Right to Rectification:</strong> You can modify your username, email, display name, bio, and avatar at any time in <a href="{% url 'user_settings:settings' %}">Settings</a>.</li>
-        <li><strong>Right to Erasure (Right to be Forgotten):</strong> You can permanently delete your account and all associated logs by visiting <strong>Settings &rarr; Danger Zone &rarr; Delete Account</strong>. When confirmed, all your data is instantly purged from our primary database with zero retention.</li>
+        <li><strong>Right to Erasure:</strong> You can permanently delete your account and all associated logs by visiting <strong>Settings &rarr; Danger Zone &rarr; Delete Account</strong>. When confirmed, your account records are immediately deleted from our primary application database, though transient copies may remain in hosting provider backups or operational logs until their normal retention window expires.</li>
       </ul>
-      <h2><span class="legal-section-num">8.</span> Cookies & Local Storage</h2>
+      <h2><span class="legal-section-num">8.</span> Cookies &amp; Browser Storage</h2>
       <p>
-        renote uses only functional, first-party cookies necessary for user authentication and session security.
-        We do not use tracking or advertising cookies.
+        renote uses only functional, first-party cookies necessary for user authentication and CSRF session security, plus first-party browser
+        <code>sessionStorage</code> strictly to preserve your scroll position when navigating between the library grid and title detail pages.
+        We do not use third-party tracking or advertising cookies.
       </p>
       <h2><span class="legal-section-num">9.</span> Updates to this Policy</h2>
       <p>
