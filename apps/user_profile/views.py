@@ -1,10 +1,11 @@
 from django.shortcuts import render, redirect
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
-from django.db.models import Prefetch
+from django.db.models import Count, Prefetch
 from .models import Profile, AVAILABLE_AVATARS
 from apps.user_library_log.models import UserLibraryLog, LibraryFolder, FolderItem
 from apps.library.views import get_or_create_favorites_folder
+from renote.cache_utils import invalidate_user_avatar_cache
 
 @login_required
 def profile_view(request):
@@ -17,17 +18,18 @@ def profile_view(request):
         if selected_avatar and selected_avatar in AVAILABLE_AVATARS:
             profile.profile_image = selected_avatar
         profile.save()
+        invalidate_user_avatar_cache(request.user.pk)
         messages.success(request, 'Profile updated!')
         return redirect('user_profile:profile')
 
-    user_logs = (
+    user_logs = list(
         UserLibraryLog.objects
         .filter(user=request.user)
         .select_related('media')
         .order_by('-date_added')
     )
 
-    total_titles = user_logs.count()
+    total_titles = len(user_logs)
     anime_count = 0
     manga_count = 0
     movie_count = 0
@@ -68,6 +70,7 @@ def profile_view(request):
     favorites_folder = (
         LibraryFolder.objects
         .filter(id=favorites_folder.id)
+        .annotate(item_count=Count('items'))
         .prefetch_related(
             Prefetch(
                 'items',
@@ -77,7 +80,7 @@ def profile_view(request):
         )
         .first()
     )
-    favorites_count = favorites_folder.items.count() if favorites_folder else 0
+    favorites_count = favorites_folder.item_count if favorites_folder else 0
 
     recent_activity = user_logs[:6]
 

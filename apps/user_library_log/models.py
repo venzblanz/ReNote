@@ -19,6 +19,11 @@ class UserLibraryLog(models.Model):
         constraints = [
             models.UniqueConstraint(fields=['user', 'media'], name='unique_user_media')
         ]
+        indexes = [
+            models.Index(fields=['user', '-date_added'], name='ull_user_date_idx'),
+            models.Index(fields=['user', 'status'], name='ull_user_status_idx'),
+            models.Index(fields=['user', 'is_favorite'], name='ull_user_fav_idx'),
+        ]
 
     def __str__(self):
         return f"{self.user.username} — {self.media.media_title}"
@@ -35,6 +40,9 @@ class LibraryFolder(models.Model):
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=['user', 'name'], name='unique_user_folder_name')
+        ]
+        indexes = [
+            models.Index(fields=['user', '-created_at'], name='lf_user_created_idx'),
         ]
         ordering = ['name']
 
@@ -53,6 +61,9 @@ class FolderItem(models.Model):
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=['folder', 'library_log'], name='unique_folder_item')
+        ]
+        indexes = [
+            models.Index(fields=['folder', '-added_at'], name='fi_folder_added_idx'),
         ]
         ordering = ['-added_at']
 
