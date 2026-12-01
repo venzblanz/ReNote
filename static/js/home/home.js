@@ -92,6 +92,14 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function getUserLibraryItems() {
+    const pickerDataEl = document.getElementById("pickerLibraryData");
+    if (pickerDataEl) {
+      try {
+        const parsed = JSON.parse(pickerDataEl.textContent || "[]");
+        if (Array.isArray(parsed)) return parsed;
+      } catch (err) {}
+    }
+
     const cards = document.querySelectorAll("#libraryGrid .media-card");
     const items = [];
     cards.forEach((card) => {
@@ -228,12 +236,20 @@ document.addEventListener("DOMContentLoaded", () => {
   const showAllBtn = document.getElementById("showAllBtn");
   const showAllText = document.getElementById("showAllText");
 
+  const homeCountsEl = document.getElementById("homeCountsData");
+  let homeCounts = null;
+  if (homeCountsEl) {
+    try {
+      homeCounts = JSON.parse(homeCountsEl.textContent || "{}");
+    } catch (err) {}
+  }
+
   function filterLibraryCards(filter) {
     if (!libraryGrid) return;
     const cards = libraryGrid.querySelectorAll(".media-card");
     const normalizedFilter = (filter || "all").toLowerCase();
 
-    let matchingCount = 0;
+    let domMatches = 0;
     let visibleCount = 0;
 
     cards.forEach((card) => {
@@ -241,7 +257,7 @@ document.addEventListener("DOMContentLoaded", () => {
       const matches = normalizedFilter === "all" || cardType === normalizedFilter;
 
       if (matches) {
-        matchingCount++;
+        domMatches++;
         if (visibleCount < 12) {
           card.style.display = "";
           visibleCount++;
@@ -253,12 +269,16 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     });
 
+    const totalForFilter = (homeCounts && typeof homeCounts[normalizedFilter] === "number")
+      ? homeCounts[normalizedFilter]
+      : domMatches;
+
     if (showAllRow && showAllBtn) {
-      if (matchingCount > 12) {
+      if (totalForFilter > 12) {
         showAllRow.style.display = "flex";
         const label = normalizedFilter === "all" ? "All Media" : (normalizedFilter.charAt(0).toUpperCase() + normalizedFilter.slice(1));
         if (showAllText) {
-          showAllText.textContent = `Show All ${label} (${matchingCount})`;
+          showAllText.textContent = `Show All ${label} (${totalForFilter})`;
         }
         showAllBtn.href = `/library/?tab=${encodeURIComponent(normalizedFilter)}`;
       } else {
@@ -294,20 +314,6 @@ document.addEventListener("DOMContentLoaded", () => {
     window.addEventListener("scroll", handleHeaderScroll, { passive: true });
     handleHeaderScroll();
   }
-
-  // Ctrl + K quick search focus
-  const dangoSearchInput = document.getElementById("dangoSearchInput");
-  const headerSearchInput = document.getElementById("headerSearchInput");
-  document.addEventListener("keydown", (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
-      const targetInput = (headerSearchInput && window.innerWidth > 900) ? headerSearchInput : dangoSearchInput;
-      if (targetInput) {
-        e.preventDefault();
-        targetInput.focus();
-        targetInput.select();
-      }
-    }
-  });
 
   // ===========================================================================
   // Dango-Style Cinematic Billboard Live Switcher & Controls
@@ -348,9 +354,11 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
+  const prefersReduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   let activeFavIndex = 0;
-  let isAutoplayRunning = true;
+  let isAutoplayRunning = !prefersReduced;
   let autoplayTimer = null;
+  let backdropSwapTimer = null;
   const ROTATE_INTERVAL = 3500; // 3.5 seconds per card (3 to 4 seconds)
 
   function switchDangoFavorite(index, manual = false) {
@@ -392,15 +400,22 @@ document.addEventListener("DOMContentLoaded", () => {
     const safeImg = safeUrl(fav.image);
     const safeDetailUrl = safeUrl(fav.detail_url, true) || "#";
 
-    // 5. Update Backdrop Image
+    // 5. Update Backdrop Image (interruptible timer)
     if (billboardBackdrop) {
+      clearTimeout(backdropSwapTimer);
       if (safeImg) {
-        billboardBackdrop.style.opacity = "0.2";
-        setTimeout(() => {
+        if (prefersReduced) {
           billboardBackdrop.style.backgroundImage = `url("${safeImg}")`;
           billboardBackdrop.classList.remove("default");
           billboardBackdrop.style.opacity = "0.55";
-        }, 120);
+        } else {
+          billboardBackdrop.style.opacity = "0.2";
+          backdropSwapTimer = setTimeout(() => {
+            billboardBackdrop.style.backgroundImage = `url("${safeImg}")`;
+            billboardBackdrop.classList.remove("default");
+            billboardBackdrop.style.opacity = "0.55";
+          }, 120);
+        }
       } else {
         billboardBackdrop.style.backgroundImage = "";
         billboardBackdrop.classList.add("default");
@@ -524,6 +539,10 @@ document.addEventListener("DOMContentLoaded", () => {
     const PLAY_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>';
 
     if (dangoPlayPauseBtn) {
+      if (!isAutoplayRunning) {
+        dangoPlayPauseBtn.innerHTML = PLAY_SVG;
+        dangoPlayPauseBtn.title = "Resume Autoplay";
+      }
       dangoPlayPauseBtn.addEventListener("click", () => {
         if (isAutoplayRunning) {
           pauseAutoplay();

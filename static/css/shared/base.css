@@ -1569,6 +1569,9 @@ option { background: var(--s3); color: var(--text); }
 .rewatch-zero, .card-meta .rewatch-zero { color: var(--faint); font-size: 0.72rem; }
 
 @media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
   @supports (animation-timeline: view()) {
     .media-card, .result-card {
       animation: card-reveal linear both;
@@ -1758,5 +1761,216 @@ footer a:hover { color: var(--p-300); }
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.cover {
+  background: linear-gradient(110deg, rgba(255, 255, 255, 0.03) 25%, rgba(168, 85, 247, 0.08) 50%, rgba(255, 255, 255, 0.03) 75%);
+  background-size: 200% 100%;
+}
+
+/* Global Toast & Undo Host */
+.renote-toast-host {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  z-index: 9500;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: min(380px, calc(100vw - 32px));
+  pointer-events: none;
+}
+
+.renote-toast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 14px;
+  border-radius: 12px;
+  background: rgba(20, 17, 34, 0.96);
+  border: 1px solid rgba(168, 85, 247, 0.35);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  color: #f3f0ff;
+  font-size: 0.84rem;
+  backdrop-filter: blur(12px);
+  opacity: 0;
+  transform: translateY(10px);
+  transition: opacity 180ms ease, transform 180ms ease;
+  pointer-events: auto;
+}
+
+.renote-toast.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.renote-toast-error {
+  border-color: rgba(239, 68, 68, 0.45);
+  color: #fecaca;
+}
+
+.renote-toast-success {
+  border-color: rgba(34, 197, 94, 0.4);
+}
+
+.renote-toast-msg {
+  flex: 1 1 auto;
+  line-height: 1.35;
+}
+
+.renote-toast-undo {
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(192, 132, 252, 0.5);
+  background: rgba(168, 85, 247, 0.22);
+  color: #fff;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.renote-toast-undo:hover {
+  background: rgba(168, 85, 247, 0.38);
+}
+
+.renote-toast-close {
+  background: transparent;
+  border: none;
+  color: var(--dim);
+  font-size: 0.8rem;
+  cursor: pointer;
+  padding: 2px 4px;
+  line-height: 1;
+}
+
+.renote-toast-close:hover {
+  color: #fff;
+}
+
+/* Global Command Palette */
+.cmd-palette-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9600;
+  background: rgba(8, 7, 15, 0.72);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: min(12vh, 96px) 16px 24px;
+}
+
+.cmd-palette-backdrop[hidden] {
+  display: none;
+}
+
+.cmd-palette-dialog {
+  width: 100%;
+  max-width: 540px;
+  border-radius: 16px;
+  background: #141122;
+  border: 1px solid rgba(168, 85, 247, 0.32);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+  overflow: hidden;
+}
+
+.cmd-palette-search-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  color: var(--p-300);
+}
+
+.cmd-palette-input {
+  flex: 1 1 auto;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: #fff;
+  font-size: 0.95rem;
+}
+
+.cmd-palette-esc {
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--dim);
+  font-size: 0.72rem;
+  cursor: pointer;
+}
+
+.cmd-palette-list {
+  list-style: none;
+  margin: 0;
+  padding: 8px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.cmd-palette-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  cursor: pointer;
+  color: #e9e4f5;
+  font-size: 0.88rem;
+}
+
+.cmd-palette-item.is-active {
+  background: rgba(168, 85, 247, 0.2);
+  color: #fff;
+}
+
+.cmd-item-hint {
+  font-size: 0.75rem;
+  color: var(--dim);
+}
+
+.cmd-palette-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 10px 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  background: rgba(255, 255, 255, 0.02);
+  font-size: 0.72rem;
+  color: var(--dim);
+}
+
+.cmd-palette-footer kbd {
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: rgba(255, 255, 255, 0.05);
+  color: #e9e4f5;
+  font-family: inherit;
+}
+
+@media (max-width: 680px) {
+  .renote-toast-host {
+    bottom: 84px;
+    right: 16px;
+    left: 16px;
+    max-width: none;
   }
 }

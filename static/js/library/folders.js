@@ -216,7 +216,9 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!window.confirm(confirmMsg)) return;
 
       const itemIds = selectedCards.map((card) => card.getAttribute('data-item-id')).filter(Boolean);
+      const removedLogIds = selectedCards.map((card) => card.getAttribute('data-log-id')).filter(Boolean);
       const removeUrl = folderMain.getAttribute('data-remove-url');
+      const addUrl = folderMain.getAttribute('data-add-url');
       const csrfToken = folderMain.getAttribute('data-csrf') || (document.querySelector('[name=csrfmiddlewaretoken]')?.value);
 
       btnDeleteSelected.disabled = true;
@@ -260,6 +262,26 @@ document.addEventListener('DOMContentLoaded', () => {
             } else {
               updateSelectionState();
               setEditMode(false);
+            }
+
+            if (window.ReNoteUX && typeof window.ReNoteUX.showToast === 'function' && addUrl && removedLogIds.length > 0) {
+              window.ReNoteUX.showToast({
+                message: `Removed ${count} title${count !== 1 ? 's' : ''} from folder`,
+                onUndo: async () => {
+                  const undoResp = await fetch(addUrl, {
+                    method: 'POST',
+                    headers: {
+                      'Content-Type': 'application/json',
+                      'X-CSRFToken': csrfToken,
+                      'X-Requested-With': 'XMLHttpRequest',
+                    },
+                    body: JSON.stringify({ log_ids: removedLogIds }),
+                  });
+                  if (undoResp.ok) {
+                    window.location.reload();
+                  }
+                },
+              });
             }
           }, 300);
         } else {
@@ -724,6 +746,13 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   if (btnCancelDeleteFolder) {
     btnCancelDeleteFolder.addEventListener('click', () => closeModal(deleteFolderModal));
+  }
+
+  // Duplicate form submission protection on folder mutations
+  if (window.ReNoteUX && typeof window.ReNoteUX.bindOnceSubmit === 'function') {
+    window.ReNoteUX.bindOnceSubmit(document.getElementById('newFolderForm'), 'Creating…');
+    window.ReNoteUX.bindOnceSubmit(document.getElementById('addTitlesForm'), 'Adding…');
+    window.ReNoteUX.bindOnceSubmit(document.querySelector('.modal-delete-folder-form'), 'Deleting…');
   }
 
   // ---------------------------------------------------------------------------

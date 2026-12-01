@@ -100,6 +100,20 @@ window.addEventListener("beforeunload", (e) => {
 if (settingsForm) {
   settingsForm.addEventListener("submit", () => {
     dirty = false;
+    const saveChangesBtn = document.getElementById("saveChanges");
+    if (saveChangesBtn) {
+      saveChangesBtn.disabled = true;
+      saveChangesBtn.textContent = "Saving…";
+    }
+  });
+}
+
+if (deleteAccountForm) {
+  deleteAccountForm.addEventListener("submit", () => {
+    if (confirmDeleteBtn) {
+      confirmDeleteBtn.disabled = true;
+      confirmDeleteBtn.textContent = "Deleting…";
+    }
   });
 }
 
