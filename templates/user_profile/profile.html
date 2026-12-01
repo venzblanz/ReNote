@@ -7,12 +7,13 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>renote - {{ user.username }}'s profile</title>
+{% include 'shared/seo_meta.html' with meta_title=user.username|add:" - Profile - renote" noindex=True %}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:ital,wght@0,300..800;1,300..800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{% static 'css/shared/base.css' %}?v={% now 'U' %}">
-<link rel="stylesheet" href="{% static 'css/library/folders.css' %}?v={% now 'U' %}">
-<link rel="stylesheet" href="{% static 'css/user_profile/profile.css' %}?v={% now 'U' %}">
+<link rel="stylesheet" href="{% static 'css/shared/base.css' %}">
+<link rel="stylesheet" href="{% static 'css/library/folders.css' %}">
+<link rel="stylesheet" href="{% static 'css/user_profile/profile.css' %}">
 </head>
 <body>
 
@@ -194,7 +195,7 @@
   <a href="{% url 'user_settings:settings' %}">Settings</a>
 </footer>
 
-<script src="{% static 'js/user_profile/profile.js' %}?v={% now 'U' %}"></script>
+<script src="{% static 'js/user_profile/profile.js' %}"></script>
 
 {% include 'shared/mobile_nav.html' with active_nav='profile' %}
 

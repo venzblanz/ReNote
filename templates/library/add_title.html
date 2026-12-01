@@ -8,48 +8,104 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="csrf-token" content="{{ csrf_token }}">
 <title>renote - Add Title</title>
-  {% include 'shared/seo_meta.html' with meta_title="Catalog Search - renote" meta_description="Search millions of anime, manga, movies, and novels across AniList, Kitsu, and Open Library." %}
+  {% include 'shared/seo_meta.html' with meta_title="Catalog Search - renote" meta_description="Search millions of anime, manga, movies, and novels across AniList, Kitsu, and Open Library." noindex=True %}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:ital,wght@0,300..800;1,300..800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{% static 'css/shared/base.css' %}?v={% now 'U' %}">
-<link rel="stylesheet" href="{% static 'css/library/library.css' %}?v={% now 'U' %}">
-<link rel="stylesheet" href="{% static 'css/library/add_title.css' %}?v={% now 'U' %}">
+<link rel="stylesheet" href="{% static 'css/shared/base.css' %}">
+<link rel="stylesheet" href="{% static 'css/library/library.css' %}">
+<link rel="stylesheet" href="{% static 'css/library/add_title.css' %}?v=2">
 </head>
 <body>
 
 {% include 'shared/dash_header.html' with active_nav='add' %}
 <div class="library-shell">
-  <h1 class="page-title">Add a title</h1>
-  <form method="get" action="{% url 'library:add' %}" class="search-bar" id="searchForm">
-    <select name="media_type" id="mediaTypeSelect" class="media-type-select" aria-label="Media type">
-      <option value="anime" {% if media_type == 'anime' %}selected{% endif %}>Anime</option>
-      <option value="manga" {% if media_type == 'manga' %}selected{% endif %}>Manga</option>
-      <option value="movie" {% if media_type == 'movie' %}selected{% endif %}>Movie</option>
-      <option value="novel" {% if media_type == 'novel' %}selected{% endif %}>Novel</option>
-    </select>
-    <select name="genre" id="genreSelect" class="media-genre-select" aria-label="Genre">
-      <option value="all">All Genres</option>
-      {% for g in available_genres %}
-        <option value="{{ g }}" {% if genre|lower == g|lower %}selected{% endif %}>{{ g }}</option>
-      {% endfor %}
-    </select>
-    <div class="search-input-wrapper">
-      <input type="text" name="q" id="searchInput" value="{{ query }}" placeholder="Search by title…" class="search-input" autocomplete="off">
-      <button type="button" class="search-clear-btn" id="searchClearBtn" aria-label="Clear search" {% if not query and not genre %}hidden{% endif %}>✕</button>
-      <div class="search-spinner" id="searchSpinner" hidden></div>
+  <header class="watchlist-header">
+    <div class="watchlist-header-text">
+      <h1 class="watchlist-title">Add a Title</h1>
+      <p class="watchlist-subtitle">Search and add anime, manga, movies, or novels to your collection</p>
     </div>
-    <button type="submit" class="btn-auth">Search</button>
-  </form>
-  <div class="genre-chips-container" id="searchGenreChipsContainer">
-    <div class="genre-chips-row" id="searchGenreChipsRow">
-      <button type="button" class="genre-chip {% if not genre or genre|lower == 'all' %}active{% endif %}" data-genre="all">All</button>
-      {% for g in available_genres %}
-        <button type="button" class="genre-chip {% if genre|lower == g|lower %}active{% endif %}" data-genre="{{ g }}">{{ g }}</button>
-      {% endfor %}
+  </header>
+
+  <div class="watchlist-controls">
+    <div class="watchlist-status-pills" id="mediaTypePills" role="group" aria-label="Media type">
+      <button type="button" class="watchlist-status-btn {% if media_type == 'anime' or not media_type %}active{% endif %}" data-media-type="anime">Anime</button>
+      <button type="button" class="watchlist-status-btn {% if media_type == 'manga' %}active{% endif %}" data-media-type="manga">Manga</button>
+      <button type="button" class="watchlist-status-btn {% if media_type == 'movie' %}active{% endif %}" data-media-type="movie">Movies</button>
+      <button type="button" class="watchlist-status-btn {% if media_type == 'novel' %}active{% endif %}" data-media-type="novel">Novels</button>
     </div>
   </div>
-  <div id="resultsContainer" data-preview-url="{% url 'library:preview' %}">
+
+  <form method="get" action="{% url 'library:add' %}" class="watchlist-filter-container" id="searchForm">
+    <div class="watchlist-search-row">
+      <div class="watchlist-search-input-wrap">
+        <svg class="dango-search-icon-svg watchlist-search-icon" viewBox="0 0 512 512" width="16" height="16" fill="currentColor" aria-hidden="true">
+          <path d="M505 442.7L405.3 343c-4.5-4.5-10.6-7-17-7H372c27.6-35.3 44-79.7 44-128C416 93.1 322.9 0 208 0S0 93.1 0 208s93.1 208 208 208c48.3 0 92.7-16.4 128-44v16.3c0 6.4 2.5 12.5 7 17l99.7 99.7c9.4 9.4 24.6 9.4 33.9 0l28.3-28.3c9.4-9.4 9.4-24.6.1-34zM208 336c-70.7 0-128-57.2-128-128 0-70.7 57.2-128 128-128 70.7 0 128 57.2 128 128 0 70.7-57.2 128-128 128z"/>
+        </svg>
+        <input type="text"
+               name="q"
+               id="searchInput"
+               value="{{ query }}"
+               placeholder="Search catalog by title..."
+               class="watchlist-search-input"
+               aria-label="Search catalog by title"
+               autocomplete="off">
+        <div class="search-spinner catalog-search-spinner" id="searchSpinner" hidden></div>
+        <button type="button" class="watchlist-search-clear" id="searchClearBtn" aria-label="Clear search" {% if not query %}hidden{% endif %}>✕</button>
+      </div>
+      <div class="watchlist-search-actions">
+        <button type="submit" id="catalogSearchBtn" class="watchlist-search-btn">Search</button>
+        <button type="button" id="filterToggleBtn" class="watchlist-filter-toggle-btn{% if genre %} has-filters{% endif %}" aria-expanded="false" aria-controls="advancedFilters">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
+          </svg>
+          <span>Filters</span>
+          <span class="filter-active-badge" id="filterActiveBadge" {% if not genre %}hidden{% endif %}>1</span>
+          <svg class="toggle-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="watchlist-advanced-filters" id="advancedFilters">
+      <div class="watchlist-filter-divider"></div>
+      <div class="watchlist-filter-grid">
+        <div class="watchlist-filter-item">
+          <label for="mediaTypeSelect">Type</label>
+          <select name="media_type" id="mediaTypeSelect" aria-label="Media type">
+            <option value="anime" {% if media_type == 'anime' %}selected{% endif %}>Anime</option>
+            <option value="manga" {% if media_type == 'manga' %}selected{% endif %}>Manga</option>
+            <option value="movie" {% if media_type == 'movie' %}selected{% endif %}>Movie</option>
+            <option value="novel" {% if media_type == 'novel' %}selected{% endif %}>Novel</option>
+          </select>
+        </div>
+        <div class="watchlist-filter-item">
+          <label for="genreSelect">Genre</label>
+          <select name="genre" id="genreSelect" aria-label="Genre">
+            <option value="all">All Genres</option>
+            {% for g in available_genres %}
+              <option value="{{ g }}" {% if genre|lower == g|lower %}selected{% endif %}>{{ g }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div class="watchlist-genre-section">
+        <label class="watchlist-genre-label">Genres</label>
+        <div class="watchlist-genre-container" id="searchGenreChipsRow">
+          <button type="button" class="watchlist-genre-btn {% if not genre or genre|lower == 'all' %}active{% endif %}" data-genre="all">All</button>
+          {% for g in available_genres %}
+            <button type="button" class="watchlist-genre-btn {% if genre|lower == g|lower %}active{% endif %}" data-genre="{{ g }}">{{ g }}</button>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="watchlist-filter-actions">
+        <button type="button" id="resetFiltersBtn" class="watchlist-reset-btn">Reset All</button>
+        <button type="button" id="applyFiltersBtn" class="watchlist-apply-btn">Apply Filters</button>
+      </div>
+    </div>
+  </form>
+  <div id="resultsContainer" data-preview-url="{% url 'library:preview' %}" aria-live="polite">
     {% if error %}
       <p class="flash-message error">{{ error }}</p>
     {% endif %}
@@ -96,11 +152,36 @@
             </div>
           {% endfor %}
         </div>
+        <div class="catalog-results-footer" id="catalogResultsFooter" {% if not results %}hidden{% endif %}>
+          <p class="catalog-status-text" id="catalogStatusText">
+            {{ results|length }} title{% if results|length != 1 %}s{% endif %} loaded
+          </p>
+          <div class="catalog-footer-actions">
+            <button
+              type="button"
+              class="catalog-load-more-btn"
+              id="catalogLoadMoreBtn"
+              {% if not initial_search_state.has_next_page %}hidden{% endif %}
+            >
+              Load more
+            </button>
+          </div>
+          <p class="catalog-end-notice" id="catalogEndNotice" {% if initial_search_state.has_next_page %}hidden{% endif %}>
+            {% if initial_search_state.depth_limit_reached %}
+              End of available catalog results ({{ results|length }} titles loaded).
+            {% else %}
+              You've reached the end of the results.
+            {% endif %}
+          </p>
+          <div id="catalogScrollSentinel" class="catalog-scroll-sentinel" aria-hidden="true"></div>
+        </div>
       {% else %}
-        <p class="empty-state">No results for "{{ query }}" in {{ media_type|title }}. Try a different search or media type.</p>
+        <p class="empty-state">
+          No results found{% if query %} for "{{ query }}"{% endif %}{% if genre %} in genre {{ genre }}{% endif %} in {{ media_type|title }}. Try a different search or genre.
+        </p>
       {% endif %}
     {% else %}
-      <p class="empty-state">Pick a media type and search for something to add.</p>
+      <p class="empty-state">Pick a media type and search for something to add, or pick a genre above to explore titles.</p>
     {% endif %}
   </div>
 </div>
@@ -113,11 +194,12 @@
   <span>Back to top</span>
 </button>
 
-<script src="{% static 'js/library/library.js' %}?v={% now 'U' %}"></script>
+<script src="{% static 'js/library/library.js' %}"></script>
 
 {{ media_genres|json_script:"mediaGenresData" }}
+{{ initial_search_state|json_script:"initialSearchState" }}
 
-<script src="{% static 'js/library/add_title.js' %}?v={% now 'U' %}"></script>
+<script src="{% static 'js/library/add_title.js' %}?v=2"></script>
 
 {% include 'shared/mobile_nav.html' with active_nav='add' %}
 

@@ -1,42 +1,72 @@
+import logging
 from datetime import datetime
 from xml.sax.saxutils import escape as xml_escape
 from django.shortcuts import render
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse
 from django.contrib.auth.decorators import login_required
+from django.db import connection
 from apps.user_library_log.models import UserLibraryLog
 from renote.security import sanitize_image_url
+
+logger = logging.getLogger(__name__)
 
 
 @login_required
 def home_view(request):
-    user_logs = (
+    logs_list = list(
         UserLibraryLog.objects
         .filter(user=request.user)
         .select_related('media')
         .order_by('-date_added')
     )
 
-    total_count = user_logs.count()
+    total_count = len(logs_list)
     anime_count = 0
     manga_count = 0
     movie_count = 0
     novel_count = 0
     genre_counts = {}
+    rewatch_logs = []
+    favorites_count = 0
+    in_progress_count = 0
+    per_type_buckets = {'anime': [], 'manga': [], 'movie': [], 'novel': []}
+    picker_items_data = []
 
-    for log in user_logs:
+    for log in logs_list:
+        log.safe_image = sanitize_image_url(log.media.media_image)
         mtype = (log.media.media_type or '').strip().lower()
-        if mtype == 'anime':
+        normalized_type = 'novel' if mtype in ('novel', 'light novel') else mtype
+        if normalized_type == 'anime':
             anime_count += 1
-        elif mtype == 'manga':
+        elif normalized_type == 'manga':
             manga_count += 1
-        elif mtype == 'movie':
+        elif normalized_type == 'movie':
             movie_count += 1
-        elif mtype in ('novel', 'light novel'):
+        elif normalized_type == 'novel':
             novel_count += 1
+
+        if normalized_type in per_type_buckets and len(per_type_buckets[normalized_type]) < 12:
+            per_type_buckets[normalized_type].append(log)
+
+        if (log.rewatch_count or 0) > 0:
+            rewatch_logs.append(log)
+        if log.is_favorite:
+            favorites_count += 1
+        if (log.status or '').strip().lower() in ('watching', 'reading'):
+            in_progress_count += 1
 
         for g in (log.media.genre or []):
             if g:
                 genre_counts[g] = genre_counts.get(g, 0) + 1
+
+        picker_items_data.append({
+            'title': log.media.media_title,
+            'type': (log.media.media_type or 'Title').title(),
+            'typeRaw': normalized_type,
+            'status': (log.status or '').strip().lower(),
+            'img': log.safe_image,
+            'url': f'/library/media/{log.media.id}/',
+        })
 
     if total_count > 0:
         anime_pct = round((anime_count / total_count) * 100)
@@ -52,28 +82,31 @@ def home_view(request):
         pct = round((count / total_count) * 100) if total_count > 0 else 0
         top_genres.append({'name': gname, 'count': count, 'percent': pct})
 
-    rewatch_logs = [log for log in user_logs if (log.rewatch_count or 0) > 0]
     rewatched_media_count = len(rewatch_logs)
-    favorites_count = sum(1 for log in user_logs if log.is_favorite)
 
-    in_progress_logs = [log for log in user_logs if (log.status or '').strip().lower() in ('watching', 'reading')]
-    in_progress_count = len(in_progress_logs)
-
-    # Top Favorites: user's starred favorites sorted by highest personal rate and rewatches
-    fav_logs = list(
-        user_logs.filter(is_favorite=True)
-        .order_by('-personal_rate', '-rewatch_count', '-date_added')
-    )
-    if not fav_logs:
-        fav_logs = list(
-            user_logs.filter(personal_rate__gte=4)
-            .order_by('-personal_rate', '-rewatch_count', '-date_added')
+    # Top Favorites sorted by highest personal rate, rewatches, and recent date_added (stable sort)
+    fav_candidates = [l for l in logs_list if l.is_favorite]
+    if fav_candidates:
+        fav_logs = sorted(
+            fav_candidates,
+            key=lambda x: ((x.personal_rate if x.personal_rate is not None else -1), (x.rewatch_count or 0)),
+            reverse=True,
         )
-    if not fav_logs and user_logs.exists():
-        fav_logs = list(user_logs.order_by('-rewatch_count', '-date_added'))
+    else:
+        rated_candidates = [l for l in logs_list if (l.personal_rate or 0) >= 4]
+        if rated_candidates:
+            fav_logs = sorted(
+                rated_candidates,
+                key=lambda x: ((x.personal_rate if x.personal_rate is not None else -1), (x.rewatch_count or 0)),
+                reverse=True,
+            )
+        elif logs_list:
+            fav_logs = sorted(logs_list, key=lambda x: (x.rewatch_count or 0), reverse=True)
+        else:
+            fav_logs = []
 
     featured_log = fav_logs[0] if fav_logs else None
-    featured_image = sanitize_image_url(featured_log.media.media_image) if featured_log else ''
+    featured_image = featured_log.safe_image if featured_log else ''
     top_favorites = fav_logs[:6]
 
     top_favorites_data = []
@@ -87,7 +120,7 @@ def home_view(request):
             'title': f.media.media_title,
             'type': (f.media.media_type or '').title(),
             'type_upper': media_type_upper,
-            'image': sanitize_image_url(f.media.media_image),
+            'image': f.safe_image,
             'rate': f.personal_rate or 0,
             'status': (f.status or '').title(),
             'status_upper': status_upper,
@@ -100,15 +133,24 @@ def home_view(request):
             'num_str': f"{idx + 1:02d}",
         })
 
-    rewatch_logs.sort(key=lambda x: x.rewatch_count, reverse=True)
+    rewatch_logs.sort(key=lambda x: x.rewatch_count or 0, reverse=True)
     leaderboard = rewatch_logs[:5]
 
-    logs_list = list(user_logs)
-    for log in logs_list:
-        log.safe_image = sanitize_image_url(log.media.media_image)
+    # Cap rendered DOM cards on Dashboard to <=12 per format while keeping exact format totals
+    home_log_ids = {l.id for bucket in per_type_buckets.values() for l in bucket}
+    home_logs = [l for l in logs_list if l.id in home_log_ids]
+    home_counts = {
+        'all': total_count,
+        'anime': anime_count,
+        'manga': manga_count,
+        'movie': movie_count,
+        'novel': novel_count,
+    }
 
     context = {
-        'logs': logs_list,
+        'logs': home_logs,
+        'home_counts': home_counts,
+        'picker_items_data': picker_items_data,
         'spotlight_log': featured_log,
         'featured_log': featured_log,
         'featured_image': featured_image,
@@ -130,6 +172,24 @@ def home_view(request):
         'leaderboard': leaderboard,
     }
     return render(request, 'home/home.html', context)
+
+
+def healthz_view(request):
+    """Lightweight liveness/readiness probe for uptime monitors."""
+    if request.method not in ('GET', 'HEAD'):
+        return JsonResponse({'status': 'method_not_allowed'}, status=405)
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute('SELECT 1')
+            cursor.fetchone()
+    except Exception:
+        logger.exception('Health check database connectivity failure')
+        resp = JsonResponse({'status': 'degraded', 'database': 'error'}, status=503)
+        resp['Cache-Control'] = 'no-store'
+        return resp
+    resp = JsonResponse({'status': 'ok', 'database': 'ok'}, status=200)
+    resp['Cache-Control'] = 'no-store'
+    return resp
 
 
 def custom_404_view(request, exception=None):
@@ -155,7 +215,6 @@ def robots_txt_view(request):
     """
     sitemap_url = request.build_absolute_uri('/sitemap.xml')
     content = f"""User-agent: *
-Allow: /
 Allow: /login/
 Allow: /register/
 Allow: /terms/
@@ -164,6 +223,9 @@ Disallow: /admin/
 Disallow: /library/
 Disallow: /profile/
 Disallow: /settings/
+Disallow: /healthz/
+Disallow: /login/reset/
+Disallow: /login/password-reset/
 Disallow: /400/
 Disallow: /403/
 Disallow: /404/
@@ -176,15 +238,14 @@ Sitemap: {sitemap_url}
 
 def sitemap_xml_view(request):
     """
-    Standard XML Sitemap for search engines adhering to the sitemaps.org protocol.
+    Standard XML Sitemap listing only public crawlable routes.
     """
     base_url = f"{request.scheme}://{request.get_host()}"
     today = datetime.now().strftime("%Y-%m-%d")
 
     routes = [
-        {"loc": f"{base_url}/", "changefreq": "daily", "priority": "1.0"},
-        {"loc": f"{base_url}/login/", "changefreq": "monthly", "priority": "0.8"},
-        {"loc": f"{base_url}/register/", "changefreq": "monthly", "priority": "0.8"},
+        {"loc": f"{base_url}/login/", "changefreq": "monthly", "priority": "1.0"},
+        {"loc": f"{base_url}/register/", "changefreq": "monthly", "priority": "0.9"},
         {"loc": f"{base_url}/terms/", "changefreq": "yearly", "priority": "0.4"},
         {"loc": f"{base_url}/privacy/", "changefreq": "yearly", "priority": "0.4"},
     ]

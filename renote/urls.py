@@ -25,7 +25,8 @@ urlpatterns = [
     path('settings/', include('apps.user_settings.urls')),
     path('library/', include('apps.library.urls')),
 
-    # SEO & Search Engine Crawlers
+    # Uptime health probe & SEO crawlers
+    path('healthz/', home_views.healthz_view, name='healthz'),
     path('robots.txt', home_views.robots_txt_view, name='robots_txt'),
     path('sitemap.xml', home_views.sitemap_xml_view, name='sitemap_xml'),
 ]

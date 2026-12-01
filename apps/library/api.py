@@ -1,23 +1,94 @@
-import os
-import re
 import hashlib
 import logging
+import os
+import re
 from datetime import date, datetime
 from urllib.parse import quote
+
+import requests
 from django.conf import settings
 from django.core.cache import cache
-import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util import Retry
-from renote.security import sanitize_image_url, sanitize_genre_list
+
+from renote.security import sanitize_genre_list, sanitize_image_url
 
 logger = logging.getLogger(__name__)
 
 USER_AGENT = "renote/1.0 (+https://renote.app; anime-media-tracker)"
-DEFAULT_TIMEOUT = (3.0, 5.0)  # (connect_timeout, read_timeout) in seconds
+DEFAULT_TIMEOUT = (4.0, 10.0)  # (connect_timeout, read_timeout) in seconds
 MAX_QUERY_LENGTH = 120
 MAX_GENRE_LENGTH = 40
-MAX_RESULTS_RETURNED = 40
+
+# Provider pagination limits
+ANILIST_MAX_PER_PAGE = 50
+ANILIST_MAX_DEPTH = 5000
+KITSU_PER_PAGE = 20
+JIKAN_PER_PAGE = 25
+TMDB_MAX_PAGES = 500
+OPEN_LIBRARY_PER_PAGE = 50
+LOCAL_PER_PAGE = 50
+MAX_PAGE_ITEMS = 60
+
+MAL_GENRE_IDS = {
+    "action": 1,
+    "adventure": 2,
+    "comedy": 4,
+    "drama": 8,
+    "ecchi": 9,
+    "fantasy": 10,
+    "horror": 14,
+    "mahou shoujo": 66,
+    "mecha": 18,
+    "music": 19,
+    "mystery": 7,
+    "psychological": 40,
+    "romance": 22,
+    "sci-fi": 24,
+    "slice of life": 36,
+    "sports": 30,
+    "supernatural": 37,
+    "thriller": 41,
+}
+
+TMDB_GENRE_IDS = {
+    "action": 28,
+    "adventure": 12,
+    "animation": 16,
+    "comedy": 35,
+    "crime": 80,
+    "documentary": 99,
+    "drama": 18,
+    "family": 10751,
+    "fantasy": 14,
+    "horror": 27,
+    "music": 10402,
+    "mystery": 9648,
+    "romance": 10749,
+    "sci-fi": 878,
+    "thriller": 53,
+    "war": 10752,
+}
+
+TMDB_GENRE_NAMES = {
+    28: "Action",
+    12: "Adventure",
+    16: "Animation",
+    35: "Comedy",
+    80: "Crime",
+    99: "Documentary",
+    18: "Drama",
+    10751: "Family",
+    14: "Fantasy",
+    27: "Horror",
+    10402: "Music",
+    9648: "Mystery",
+    10749: "Romance",
+    878: "Sci-Fi",
+    53: "Thriller",
+    10752: "War",
+}
+
 
 def _get_http_session():
     """Create a persistent requests session configured with connection pooling and retries."""
@@ -37,7 +108,9 @@ def _get_http_session():
     })
     return session
 
+
 _SESSION = _get_http_session()
+
 
 def _clean_html(text):
     """Strip HTML tags from synopses/descriptions."""
@@ -45,6 +118,7 @@ def _clean_html(text):
         return ""
     clean = re.sub(r"<[^>]+>", "", text)
     return clean.replace("\n", " ").strip()
+
 
 def _parse_date(date_str):
     """Best-effort parse of various date string formats into a date object."""
@@ -60,20 +134,143 @@ def _parse_date(date_str):
             continue
     return None
 
-def search_anilist(query, media_type, genre=None):
+
+def _clamp_page(page, max_page=500):
+    """Parse and clamp a 1-based page number."""
+    try:
+        parsed = int(page)
+    except (TypeError, ValueError):
+        return 1
+    return max(1, min(parsed, max_page))
+
+
+def _normalize_search_results(items, default_media_type="anime", max_items=MAX_PAGE_ITEMS):
+    """Sanitize, deduplicate within a page, and bound external catalog items."""
+    normalized = []
+    seen_keys = set()
+    for item in items or []:
+        if not isinstance(item, dict):
+            continue
+        cleaned = dict(item)
+        mtype = str(cleaned.get("media_type") or default_media_type).strip().lower()
+        if mtype not in ("anime", "manga", "movie", "novel"):
+            mtype = default_media_type
+        ext_id = str(cleaned.get("external_id") or "").strip()[:100]
+        title = str(cleaned.get("media_title") or "").strip()[:255]
+        dedup_key = (mtype, ext_id or title.lower())
+        if dedup_key in seen_keys:
+            continue
+        seen_keys.add(dedup_key)
+
+        cleaned["external_id"] = ext_id
+        cleaned["media_type"] = mtype
+        cleaned["media_title"] = title
+        cleaned["media_description"] = str(cleaned.get("media_description") or "").strip()[:5000]
+        cleaned["media_image"] = sanitize_image_url(cleaned.get("media_image") or "")
+        cleaned["genre"] = sanitize_genre_list(cleaned.get("genre") or [])
+        normalized.append(cleaned)
+        if len(normalized) >= max_items:
+            break
+    return normalized
+
+
+def _build_page_result(
+    results,
+    *,
+    page,
+    per_page,
+    has_next_page,
+    provider,
+    total_count=None,
+    total_trusted=False,
+    depth_limit_reached=False,
+    default_media_type="anime",
+    error=None,
+):
+    """Construct a standardized paginated catalog response payload."""
+    normalized = _normalize_search_results(
+        results,
+        default_media_type=default_media_type,
+        max_items=max(MAX_PAGE_ITEMS, per_page),
+    )
+    trusted = bool(total_trusted and isinstance(total_count, int) and total_count >= 0)
+    return {
+        "results": normalized,
+        "page": page,
+        "per_page": per_page,
+        "has_next_page": bool(has_next_page),
+        "next_page": page + 1 if has_next_page else None,
+        "provider": provider,
+        "total_count": total_count if trusted else None,
+        "total_trusted": trusted,
+        "depth_limit_reached": bool(depth_limit_reached),
+        "error": error,
+    }
+
+
+def _parse_anilist_item(item, media_type):
+    """Normalize a single AniList Media GraphQL node."""
+    titles = item.get("title") or {}
+    media_title = titles.get("english") or titles.get("romaji") or titles.get("native") or ""
+
+    start = item.get("startDate") or {}
+    release_date = None
+    if start.get("year"):
+        try:
+            release_date = date(
+                start["year"],
+                start.get("month") or 1,
+                start.get("day") or 1,
+            )
+        except ValueError:
+            pass
+
+    score = item.get("averageScore")
+    media_rate = round(score / 10.0, 1) if score is not None else None
+
+    cover = item.get("coverImage") or {}
+    img_url = cover.get("extraLarge") or cover.get("large") or ""
+
+    return {
+        "external_id": str(item.get("id")),
+        "media_type": media_type,
+        "media_title": media_title,
+        "media_description": _clean_html(item.get("description")),
+        "media_image": img_url,
+        "media_release_date": release_date,
+        "media_rate": media_rate,
+        "genre": item.get("genres", []),
+    }
+
+
+def search_anilist(query, media_type, genre=None, page=1, per_page=ANILIST_MAX_PER_PAGE):
     """
-    Search AniList GraphQL API for anime or manga with query and/or genre filter.
-    Fetches up to 100 results (2 pages of 50 results each).
-    When query is empty and genre is specified, returns top/popular titles for that genre.
+    Search AniList GraphQL API for a single page of anime or manga with query and/or genre filter.
+    Uses pageInfo.hasNextPage (ignoring total/lastPage) and respects AniList's 5,000-entry Page ceiling.
     """
+    page = _clamp_page(page, max_page=200)
+    per_page = max(1, min(int(per_page), ANILIST_MAX_PER_PAGE))
     anilist_type = "ANIME" if media_type == "anime" else "MANGA"
+
+    if (page - 1) * per_page >= ANILIST_MAX_DEPTH:
+        return _build_page_result(
+            [],
+            page=page,
+            per_page=per_page,
+            has_next_page=False,
+            provider="anilist",
+            depth_limit_reached=True,
+            default_media_type=media_type,
+        )
+
     gql_query = """
-    query ($search: String, $type: MediaType, $genre: String, $page: Int) {
-      Page(page: $page, perPage: 50) {
+    query ($search: String, $type: MediaType, $genre: String, $page: Int, $perPage: Int, $sort: [MediaSort]) {
+      Page(page: $page, perPage: $perPage) {
         pageInfo {
           hasNextPage
+          currentPage
         }
-        media(search: $search, type: $type, genre: $genre, sort: POPULARITY_DESC) {
+        media(search: $search, type: $type, genre: $genre, sort: $sort) {
           id
           title {
             english
@@ -96,104 +293,150 @@ def search_anilist(query, media_type, genre=None):
       }
     }
     """
-    data = []
     search_val = query.strip() if query and query.strip() else None
     genre_val = genre.strip() if genre and genre.strip().lower() != "all" else None
+    sort_val = ["SEARCH_MATCH", "POPULARITY_DESC"] if search_val else ["POPULARITY_DESC"]
 
-    for page_num in (1, 2):
-        try:
-            resp = _SESSION.post(
-                "https://graphql.anilist.co",
-                json={
-                    "query": gql_query,
-                    "variables": {
-                        "search": search_val,
-                        "type": anilist_type,
-                        "genre": genre_val,
-                        "page": page_num,
-                    },
+    try:
+        resp = _SESSION.post(
+            "https://graphql.anilist.co",
+            json={
+                "query": gql_query,
+                "variables": {
+                    "search": search_val,
+                    "type": anilist_type,
+                    "genre": genre_val,
+                    "page": page,
+                    "perPage": per_page,
+                    "sort": sort_val,
                 },
-                headers={"Content-Type": "application/json"},
-                timeout=DEFAULT_TIMEOUT,
-            )
-            if resp.status_code == 200:
-                p_data = resp.json().get("data", {}).get("Page", {})
-                media_list = p_data.get("media", [])
-                data.extend(media_list)
-                if not p_data.get("pageInfo", {}).get("hasNextPage", False):
-                    break
-            elif resp.status_code == 429:
-                logger.warning("AniList rate limit hit (429). Falling back to alternate provider.")
-                break
-            else:
-                logger.warning("AniList query failed with status %s", resp.status_code)
-                break
-        except Exception as e:
-            logger.warning("AniList request error: %s", e)
-            break
+            },
+            headers={"Content-Type": "application/json"},
+            timeout=DEFAULT_TIMEOUT,
+        )
+    except Exception as e:
+        logger.warning("AniList request error: %s", e)
+        return _build_page_result(
+            [],
+            page=page,
+            per_page=per_page,
+            has_next_page=(page > 1),
+            provider="anilist",
+            default_media_type=media_type,
+            error="Couldn't reach AniList right now. Please try again.",
+        )
 
-    results = []
-    for item in data:
-        titles = item.get("title") or {}
-        media_title = titles.get("english") or titles.get("romaji") or titles.get("native") or ""
+    if resp.status_code == 429:
+        logger.warning("AniList rate limit hit (429) on page %s.", page)
+        return _build_page_result(
+            [],
+            page=page,
+            per_page=per_page,
+            has_next_page=(page > 1),
+            provider="anilist",
+            default_media_type=media_type,
+            error="AniList rate limit reached. Please wait a moment and retry.",
+        )
 
-        start = item.get("startDate") or {}
-        release_date = None
-        if start.get("year"):
-            try:
-                release_date = date(
-                    start["year"],
-                    start.get("month") or 1,
-                    start.get("day") or 1,
-                )
-            except ValueError:
-                pass
+    if resp.status_code != 200:
+        logger.warning("AniList query failed with status %s on page %s", resp.status_code, page)
+        return _build_page_result(
+            [],
+            page=page,
+            per_page=per_page,
+            has_next_page=(page > 1),
+            provider="anilist",
+            default_media_type=media_type,
+            error="AniList returned an unexpected error. Please try again.",
+        )
 
-        score = item.get("averageScore")
-        media_rate = round(score / 10.0, 1) if score is not None else None
+    payload = resp.json() or {}
+    p_data = (payload.get("data") or {}).get("Page") or {}
+    media_list = p_data.get("media") or []
+    page_info = p_data.get("pageInfo") or {}
 
-        cover = item.get("coverImage") or {}
-        img_url = cover.get("extraLarge") or cover.get("large") or ""
+    raw_has_next = bool(page_info.get("hasNextPage", False))
+    depth_reached = raw_has_next and (page * per_page >= ANILIST_MAX_DEPTH)
+    has_next_page = raw_has_next and not depth_reached and len(media_list) > 0
 
-        results.append({
-            "external_id": str(item.get("id")),
-            "media_type": media_type,
-            "media_title": media_title,
-            "media_description": _clean_html(item.get("description")),
-            "media_image": img_url,
-            "media_release_date": release_date,
-            "media_rate": media_rate,
-            "genre": item.get("genres", []),
-        })
+    results = [_parse_anilist_item(item, media_type) for item in media_list]
+    return _build_page_result(
+        results,
+        page=page,
+        per_page=per_page,
+        has_next_page=has_next_page,
+        provider="anilist",
+        total_count=None,
+        total_trusted=False,
+        depth_limit_reached=depth_reached,
+        default_media_type=media_type,
+    )
 
-    return results
 
-def search_kitsu(query, media_type):
-    """Fallback search using Kitsu API (up to 20 results)."""
-    if not query or not query.strip():
-        return []
+def search_kitsu(query, media_type, genre=None, page=1, per_page=KITSU_PER_PAGE):
+    """Fallback paginated search using Kitsu API (supports text and category filtering)."""
+    q_clean = (query or "").strip()
+    g_clean = genre.strip() if genre and genre.strip().lower() != "all" else None
+    if not q_clean and not g_clean:
+        return _build_page_result(
+            [],
+            page=1,
+            per_page=per_page,
+            has_next_page=False,
+            provider="kitsu",
+            default_media_type=media_type,
+        )
 
+    page = _clamp_page(page, max_page=500)
+    per_page = max(1, min(int(per_page), KITSU_PER_PAGE))
     endpoint = "anime" if media_type == "anime" else "manga"
     url = f"https://kitsu.io/api/edge/{endpoint}"
+
+    params = {
+        "page[limit]": per_page,
+        "page[offset]": (page - 1) * per_page,
+    }
+    if q_clean:
+        params["filter[text]"] = q_clean
+    if g_clean:
+        params["filter[categories]"] = g_clean
+
     try:
         resp = _SESSION.get(
             url,
-            params={"filter[text]": query, "page[limit]": 20},
+            params=params,
             headers={"Accept": "application/vnd.api+json"},
             timeout=DEFAULT_TIMEOUT,
         )
         if resp.status_code != 200:
             logger.warning("Kitsu returned status %s", resp.status_code)
-            return []
-        data = resp.json().get("data", [])
+            return _build_page_result(
+                [],
+                page=page,
+                per_page=per_page,
+                has_next_page=(page > 1),
+                provider="kitsu",
+                default_media_type=media_type,
+                error="Kitsu search failed temporarily. Please try again.",
+            )
+        payload = resp.json() or {}
+        data = payload.get("data") or []
     except Exception as e:
         logger.warning("Kitsu request error: %s", e)
-        return []
+        return _build_page_result(
+            [],
+            page=page,
+            per_page=per_page,
+            has_next_page=(page > 1),
+            provider="kitsu",
+            default_media_type=media_type,
+            error="Couldn't reach Kitsu right now. Please try again.",
+        )
 
     results = []
     for item in data:
-        attrs = item.get("attributes", {})
-        titles = attrs.get("titles", {})
+        attrs = item.get("attributes") or {}
+        titles = attrs.get("titles") or {}
         media_title = (
             attrs.get("canonicalTitle")
             or titles.get("en")
@@ -201,7 +444,7 @@ def search_kitsu(query, media_type):
             or titles.get("ja_jp")
             or ""
         )
-        poster_img = attrs.get("posterImage", {})
+        poster_img = attrs.get("posterImage") or {}
         img_url = poster_img.get("large") or poster_img.get("medium") or ""
 
         release_date = None
@@ -213,7 +456,10 @@ def search_kitsu(query, media_type):
                 pass
 
         rating = attrs.get("averageRating")
-        media_rate = round(float(rating) / 10.0, 1) if rating else None
+        try:
+            media_rate = round(float(rating) / 10.0, 1) if rating else None
+        except (TypeError, ValueError):
+            media_rate = None
 
         results.append({
             "external_id": str(item.get("id")),
@@ -223,25 +469,76 @@ def search_kitsu(query, media_type):
             "media_image": img_url,
             "media_release_date": release_date,
             "media_rate": media_rate,
-            "genre": [],
+            "genre": [g_clean] if g_clean else [],
         })
-    return results
 
-def search_jikan(query, media_type):
-    """Secondary fallback search using Jikan (MyAnimeList, up to 25 results)."""
-    if not query or not query.strip():
-        return []
+    links = payload.get("links") or {}
+    has_next_page = bool(links.get("next")) and len(data) > 0
+    return _build_page_result(
+        results,
+        page=page,
+        per_page=per_page,
+        has_next_page=has_next_page,
+        provider="kitsu",
+        total_count=None,
+        total_trusted=False,
+        default_media_type=media_type,
+    )
 
+
+def search_jikan(query, media_type, genre=None, page=1, per_page=JIKAN_PER_PAGE):
+    """Secondary fallback paginated search using Jikan (MyAnimeList)."""
+    q_clean = (query or "").strip()
+    g_clean = genre.strip() if genre and genre.strip().lower() != "all" else None
+    mal_genre_id = MAL_GENRE_IDS.get(g_clean.lower()) if g_clean else None
+    if not q_clean and mal_genre_id is None:
+        return _build_page_result(
+            [],
+            page=1,
+            per_page=per_page,
+            has_next_page=False,
+            provider="jikan",
+            default_media_type=media_type,
+        )
+
+    page = _clamp_page(page, max_page=500)
+    per_page = max(1, min(int(per_page), JIKAN_PER_PAGE))
     url = f"https://api.jikan.moe/v4/{media_type}"
+    params = {"page": page, "limit": per_page}
+    if q_clean:
+        params["q"] = q_clean
+    if mal_genre_id is not None:
+        params["genres"] = str(mal_genre_id)
+        if not q_clean:
+            params["order_by"] = "members"
+            params["sort"] = "desc"
+
     try:
-        resp = _SESSION.get(url, params={"q": query, "limit": 25}, timeout=DEFAULT_TIMEOUT)
+        resp = _SESSION.get(url, params=params, timeout=DEFAULT_TIMEOUT)
         if resp.status_code != 200:
             logger.warning("Jikan returned status %s", resp.status_code)
-            return []
-        data = resp.json().get("data", [])
+            return _build_page_result(
+                [],
+                page=page,
+                per_page=per_page,
+                has_next_page=(page > 1),
+                provider="jikan",
+                default_media_type=media_type,
+                error="Jikan search failed temporarily. Please try again.",
+            )
+        payload = resp.json() or {}
+        data = payload.get("data") or []
     except Exception as e:
         logger.warning("Jikan request error: %s", e)
-        return []
+        return _build_page_result(
+            [],
+            page=page,
+            per_page=per_page,
+            has_next_page=(page > 1),
+            provider="jikan",
+            default_media_type=media_type,
+            error="Couldn't reach Jikan right now. Please try again.",
+        )
 
     results = []
     for item in data:
@@ -250,26 +547,42 @@ def search_jikan(query, media_type):
             "media_type": media_type,
             "media_title": item.get("title") or "",
             "media_description": _clean_html(item.get("synopsis")),
-            "media_image": (item.get("images", {}).get("jpg", {}).get("large_image_url") or ""),
+            "media_image": ((item.get("images") or {}).get("jpg") or {}).get("large_image_url") or "",
             "media_release_date": _parse_date((item.get("aired") or item.get("published") or {}).get("from")),
             "media_rate": item.get("score"),
-            "genre": [g["name"] for g in item.get("genres", [])],
+            "genre": [g.get("name") for g in (item.get("genres") or []) if isinstance(g, dict) and g.get("name")],
         })
-    return results
 
-def search_free_movies(query, genre=None):
+    pagination = payload.get("pagination") or {}
+    has_next_page = bool(pagination.get("has_next_page", False)) and len(data) > 0
+    return _build_page_result(
+        results,
+        page=page,
+        per_page=per_page,
+        has_next_page=has_next_page,
+        provider="jikan",
+        total_count=None,
+        total_trusted=False,
+        default_media_type=media_type,
+    )
+
+
+def search_free_movies(query, genre=None, page=1, per_page=ANILIST_MAX_PER_PAGE):
     """
-    Modern keyless movie search combining IMDb (Hollywood, world cinema, blockbusters)
-    and AniList (anime feature films). Supports both text queries and genre filtering.
+    Keyless paginated movie search combining IMDb suggestions (page 1 text search)
+    and AniList anime feature films (paginated via pageInfo.hasNextPage).
     """
+    page = _clamp_page(page, max_page=200)
+    per_page = max(1, min(int(per_page), ANILIST_MAX_PER_PAGE))
     results = []
     seen_ids = set()
     genre_clean = genre.strip() if genre and genre.strip().lower() != "all" else None
+    q_clean_text = (query or "").strip()
 
-    if query and query.strip():
+    if q_clean_text and page == 1:
         try:
-            q_clean = re.sub(r'[^a-zA-Z0-9\s]', '', query[:MAX_QUERY_LENGTH]).strip().lower()
-            q_slug = re.sub(r'\s+', '_', q_clean)[:60].strip('_')
+            q_clean = re.sub(r"[^a-zA-Z0-9\s]", "", q_clean_text[:MAX_QUERY_LENGTH]).strip().lower()
+            q_slug = re.sub(r"\s+", "_", q_clean)[:60].strip("_")
             if q_slug and q_slug[0].isalnum():
                 first_char = q_slug[0]
                 url = f"https://v3.sg.media-imdb.com/suggestion/{first_char}/{quote(q_slug, safe='_')}.json"
@@ -285,10 +598,14 @@ def search_free_movies(query, genre=None):
                         year = item.get("y")
                         qtype = item.get("q") or "movie"
                         stars = item.get("s") or ""
-                        img = item.get("i", {}).get("imageUrl") or ""
+                        img = (item.get("i") or {}).get("imageUrl") or ""
 
                         release_date = date(year, 1, 1) if year else None
-                        desc = f"Starring: {stars} • Released: {year}" if stars and year else (f"Released: {year}" if year else "Feature Film")
+                        desc = (
+                            f"Starring: {stars} • Released: {year}"
+                            if stars and year
+                            else (f"Released: {year}" if year else "Feature Film")
+                        )
 
                         movie_genres = ["Movie", qtype.replace("_", " ").title()]
                         if genre_clean and not any(genre_clean.lower() in g.lower() for g in movie_genres):
@@ -307,120 +624,239 @@ def search_free_movies(query, genre=None):
         except Exception as e:
             logger.warning("IMDb suggestion search failed: %s", e)
 
-    try:
-        gql_query = """
-        query ($search: String, $genre: String) {
-          Page(page: 1, perPage: 40) {
-            media(search: $search, genre: $genre, type: ANIME, format: MOVIE, sort: POPULARITY_DESC) {
-              id
-              title { english romaji native }
-              description
-              coverImage { large extraLarge }
-              startDate { year month day }
-              averageScore
-              genres
+    has_next_page = False
+    depth_reached = False
+    anilist_error = None
+
+    if (page - 1) * per_page >= ANILIST_MAX_DEPTH:
+        depth_reached = True
+    else:
+        try:
+            gql_query = """
+            query ($search: String, $genre: String, $page: Int, $perPage: Int, $sort: [MediaSort]) {
+              Page(page: $page, perPage: $perPage) {
+                pageInfo {
+                  hasNextPage
+                  currentPage
+                }
+                media(search: $search, genre: $genre, type: ANIME, format: MOVIE, sort: $sort) {
+                  id
+                  title { english romaji native }
+                  description
+                  coverImage { large extraLarge }
+                  startDate { year month day }
+                  averageScore
+                  genres
+                }
+              }
             }
-          }
-        }
-        """
-        search_val = query.strip() if query and query.strip() else None
-        resp = _SESSION.post(
-            "https://graphql.anilist.co",
-            json={"query": gql_query, "variables": {"search": search_val, "genre": genre_clean}},
-            headers={"Content-Type": "application/json"},
-            timeout=DEFAULT_TIMEOUT,
-        )
-        if resp.status_code == 200:
-            data = resp.json().get("data", {}).get("Page", {}).get("media", [])
-            for item in data:
-                aid = f"al_{item.get('id')}"
-                if aid in seen_ids:
-                    continue
-                seen_ids.add(aid)
+            """
+            search_val = q_clean_text or None
+            sort_val = ["SEARCH_MATCH", "POPULARITY_DESC"] if search_val else ["POPULARITY_DESC"]
+            resp = _SESSION.post(
+                "https://graphql.anilist.co",
+                json={
+                    "query": gql_query,
+                    "variables": {
+                        "search": search_val,
+                        "genre": genre_clean,
+                        "page": page,
+                        "perPage": per_page,
+                        "sort": sort_val,
+                    },
+                },
+                headers={"Content-Type": "application/json"},
+                timeout=DEFAULT_TIMEOUT,
+            )
+            if resp.status_code == 200:
+                p_data = ((resp.json() or {}).get("data") or {}).get("Page") or {}
+                data = p_data.get("media") or []
+                page_info = p_data.get("pageInfo") or {}
+                raw_has_next = bool(page_info.get("hasNextPage", False))
+                depth_reached = raw_has_next and (page * per_page >= ANILIST_MAX_DEPTH)
+                has_next_page = raw_has_next and not depth_reached and len(data) > 0
 
-                titles = item.get("title") or {}
-                media_title = titles.get("english") or titles.get("romaji") or titles.get("native") or ""
-                start = item.get("startDate") or {}
-                release_date = None
-                if start.get("year"):
-                    try:
-                        release_date = date(start["year"], start.get("month") or 1, start.get("day") or 1)
-                    except ValueError:
-                        pass
-                score = item.get("averageScore")
-                media_rate = round(score / 10.0, 1) if score is not None else None
-                cover = item.get("coverImage") or {}
-                img_url = cover.get("extraLarge") or cover.get("large") or ""
-                results.append({
-                    "external_id": aid,
-                    "media_type": "movie",
-                    "media_title": media_title,
-                    "media_description": _clean_html(item.get("description")),
-                    "media_image": img_url,
-                    "media_release_date": release_date,
-                    "media_rate": media_rate,
-                    "genre": item.get("genres", []),
-                })
-    except Exception as e:
-        logger.warning("AniList movie exploration error: %s", e)
+                for item in data:
+                    aid = f"al_{item.get('id')}"
+                    if aid in seen_ids:
+                        continue
+                    seen_ids.add(aid)
+                    parsed = _parse_anilist_item(item, "movie")
+                    parsed["external_id"] = aid
+                    results.append(parsed)
+            else:
+                logger.warning("AniList movie search failed with status %s", resp.status_code)
+                if not results:
+                    anilist_error = "Movie catalog search is temporarily busy. Please try again."
+                    has_next_page = page > 1
+        except Exception as e:
+            logger.warning("AniList movie exploration error: %s", e)
+            if not results:
+                anilist_error = "Couldn't reach the movie catalog right now. Please try again."
+                has_next_page = page > 1
 
-    return results[:50]
+    return _build_page_result(
+        results,
+        page=page,
+        per_page=per_page,
+        has_next_page=has_next_page,
+        provider="free_movies",
+        total_count=None,
+        total_trusted=False,
+        depth_limit_reached=depth_reached,
+        default_media_type="movie",
+        error=anilist_error,
+    )
 
-def search_tmdb(query, genre=None):
-    """Search TMDB if API key is configured; otherwise fallback to keyless search."""
+
+def search_tmdb(query, genre=None, page=1):
+    """
+    Paginated TMDB movie search (/search/movie for text, /discover/movie for genre browsing).
+    Falls back to keyless search_free_movies when TMDB_API_KEY is unset or empty on page 1.
+    """
     api_key = getattr(settings, "TMDB_API_KEY", os.environ.get("TMDB_API_KEY", "")).strip()
+    page = _clamp_page(page, max_page=TMDB_MAX_PAGES + 1)
 
     if not api_key:
-        return search_free_movies(query, genre=genre)
+        return search_free_movies(query, genre=genre, page=page)
+
+    if page > TMDB_MAX_PAGES:
+        return _build_page_result(
+            [],
+            page=page,
+            per_page=20,
+            has_next_page=False,
+            provider="tmdb",
+            depth_limit_reached=True,
+            default_media_type="movie",
+        )
+
+    q_clean = (query or "").strip()
+    g_clean = genre.strip() if genre and genre.strip().lower() != "all" else None
+    genre_id = TMDB_GENRE_IDS.get(g_clean.lower()) if g_clean else None
+
+    if not q_clean and genre_id is None:
+        return search_free_movies(query, genre=genre, page=page)
 
     try:
-        resp = _SESSION.get(
-            "https://api.themoviedb.org/3/search/movie",
-            params={"api_key": api_key, "query": query},
-            timeout=DEFAULT_TIMEOUT,
-        )
-        if resp.status_code == 200:
-            data = resp.json().get("results", [])
-            results = []
-            for item in data[:30]:
-                poster = item.get("poster_path")
-                results.append({
-                    "external_id": str(item.get("id")),
-                    "media_type": "movie",
-                    "media_title": item.get("title") or "",
-                    "media_description": _clean_html(item.get("overview")),
-                    "media_image": f"https://image.tmdb.org/t/p/w500{poster}" if poster else "",
-                    "media_release_date": _parse_date(item.get("release_date")),
-                    "media_rate": item.get("vote_average"),
-                    "genre": [],
-                })
-            return results if results else search_free_movies(query, genre=genre)
+        if q_clean:
+            endpoint = "https://api.themoviedb.org/3/search/movie"
+            params = {
+                "api_key": api_key,
+                "query": q_clean,
+                "page": page,
+                "include_adult": "false",
+            }
         else:
-            return search_free_movies(query, genre=genre)
+            endpoint = "https://api.themoviedb.org/3/discover/movie"
+            params = {
+                "api_key": api_key,
+                "with_genres": genre_id,
+                "page": page,
+                "sort_by": "popularity.desc",
+                "include_adult": "false",
+            }
+
+        resp = _SESSION.get(endpoint, params=params, timeout=DEFAULT_TIMEOUT)
+        if resp.status_code != 200:
+            if page == 1:
+                return search_free_movies(query, genre=genre, page=page)
+            return _build_page_result(
+                [],
+                page=page,
+                per_page=20,
+                has_next_page=True,
+                provider="tmdb",
+                default_media_type="movie",
+                error="TMDB returned an error. Please try again.",
+            )
+
+        payload = resp.json() or {}
+        raw_results = payload.get("results") or []
+        results = []
+        for item in raw_results:
+            item_genre_ids = item.get("genre_ids") or []
+            if q_clean and genre_id is not None and genre_id not in item_genre_ids:
+                continue
+            poster = item.get("poster_path")
+            mapped_genres = [TMDB_GENRE_NAMES[gid] for gid in item_genre_ids if gid in TMDB_GENRE_NAMES]
+            results.append({
+                "external_id": str(item.get("id")),
+                "media_type": "movie",
+                "media_title": item.get("title") or "",
+                "media_description": _clean_html(item.get("overview")),
+                "media_image": f"https://image.tmdb.org/t/p/w500{poster}" if poster else "",
+                "media_release_date": _parse_date(item.get("release_date")),
+                "media_rate": item.get("vote_average"),
+                "genre": mapped_genres,
+            })
+
+        if not results and page == 1 and not (q_clean and genre_id):
+            return search_free_movies(query, genre=genre, page=page)
+
+        raw_total_pages = int(payload.get("total_pages") or 1)
+        capped_pages = min(raw_total_pages, TMDB_MAX_PAGES)
+        depth_reached = page >= TMDB_MAX_PAGES and raw_total_pages > TMDB_MAX_PAGES
+        has_next_page = page < capped_pages and len(raw_results) > 0
+
+        raw_total_results = payload.get("total_results")
+        total_trusted = (
+            not (q_clean and genre_id is not None)
+            and raw_total_pages <= TMDB_MAX_PAGES
+            and isinstance(raw_total_results, int)
+        )
+
+        return _build_page_result(
+            results,
+            page=page,
+            per_page=20,
+            has_next_page=has_next_page,
+            provider="tmdb",
+            total_count=raw_total_results if total_trusted else None,
+            total_trusted=total_trusted,
+            depth_limit_reached=depth_reached,
+            default_media_type="movie",
+        )
     except Exception as e:
         logger.warning("TMDB search error: %s", e)
-        return search_free_movies(query, genre=genre)
+        if page == 1:
+            return search_free_movies(query, genre=genre, page=page)
+        return _build_page_result(
+            [],
+            page=page,
+            per_page=20,
+            has_next_page=True,
+            provider="tmdb",
+            default_media_type="movie",
+            error="Couldn't reach TMDB right now. Please try again.",
+        )
 
-def search_open_library(query, genre=None):
-    """Search Open Library for novels and books with query and/or genre (subject)."""
-    results = []
+
+def search_open_library(query, genre=None, page=1, per_page=OPEN_LIBRARY_PER_PAGE):
+    """Paginated Open Library search for novels and books with query and/or genre (subject)."""
+    page = _clamp_page(page, max_page=500)
+    per_page = max(1, min(int(per_page), OPEN_LIBRARY_PER_PAGE))
+    offset = (page - 1) * per_page
+
     q_clean = (query or "").strip()[:MAX_QUERY_LENGTH]
     genre_raw = (genre or "").strip()[:MAX_GENRE_LENGTH]
     genre_clean = genre_raw if genre_raw and genre_raw.lower() != "all" else None
 
     if not q_clean and genre_clean:
         try:
-            subj = re.sub(r'[^a-z0-9_-]', '', genre_clean.lower().replace(" ", "_"))[:MAX_GENRE_LENGTH]
+            subj = re.sub(r"[^a-z0-9_-]", "", genre_clean.lower().replace(" ", "_"))[:MAX_GENRE_LENGTH]
             if not subj:
                 subj = "fiction"
             resp = _SESSION.get(
                 f"https://openlibrary.org/subjects/{quote(subj, safe='_-')}.json",
-                params={"limit": MAX_RESULTS_RETURNED},
+                params={"limit": per_page, "offset": offset},
                 timeout=DEFAULT_TIMEOUT,
             )
             if resp.status_code == 200:
-                works = resp.json().get("works", [])
-                for item in works[:MAX_RESULTS_RETURNED]:
+                payload = resp.json() or {}
+                works = payload.get("works") or []
+                results = []
+                for item in works[:per_page]:
                     cover_id = item.get("cover_id")
                     year = item.get("first_publish_year")
                     img = f"https://covers.openlibrary.org/b/id/{cover_id}-L.jpg" if cover_id else ""
@@ -434,15 +870,52 @@ def search_open_library(query, genre=None):
                         "media_rate": None,
                         "genre": sanitize_genre_list([genre_clean]),
                     })
-                return results
+                work_count = payload.get("work_count")
+                if isinstance(work_count, int) and work_count > 0:
+                    has_next = len(works) > 0 and (offset + len(works) < work_count)
+                else:
+                    has_next = len(works) >= per_page
+                return _build_page_result(
+                    results,
+                    page=page,
+                    per_page=per_page,
+                    has_next_page=has_next,
+                    provider="open_library",
+                    total_count=None,
+                    total_trusted=False,
+                    default_media_type="novel",
+                )
+            elif page > 1:
+                return _build_page_result(
+                    [],
+                    page=page,
+                    per_page=per_page,
+                    has_next_page=True,
+                    provider="open_library",
+                    default_media_type="novel",
+                    error="Open Library returned an error. Please try again.",
+                )
         except Exception as e:
             logger.warning("Open Library subjects query error: %s", e)
+            if page > 1:
+                return _build_page_result(
+                    [],
+                    page=page,
+                    per_page=per_page,
+                    has_next_page=True,
+                    provider="open_library",
+                    default_media_type="novel",
+                    error="Couldn't reach Open Library right now. Please try again.",
+                )
 
     search_term = q_clean or (genre_clean or "novel")
-    params = {"q": search_term, "limit": MAX_RESULTS_RETURNED}
+    params = {"q": search_term, "limit": per_page, "offset": offset}
     if genre_clean and q_clean:
         params["subject"] = genre_clean
 
+    results = []
+    has_next = False
+    error = None
     try:
         resp = _SESSION.get(
             "https://openlibrary.org/search.json",
@@ -450,8 +923,9 @@ def search_open_library(query, genre=None):
             timeout=DEFAULT_TIMEOUT,
         )
         if resp.status_code == 200:
-            data = resp.json().get("docs", [])
-            for item in data:
+            payload = resp.json() or {}
+            data = payload.get("docs") or []
+            for item in data[:per_page]:
                 cover_id = item.get("cover_i")
                 year = item.get("first_publish_year")
                 subjects = item.get("subject", [])[:5] if item.get("subject") else ([genre_clean] if genre_clean else [])
@@ -465,26 +939,53 @@ def search_open_library(query, genre=None):
                     "media_rate": None,
                     "genre": subjects,
                 })
+            num_found = payload.get("numFound")
+            if isinstance(num_found, int) and num_found > 0:
+                has_next = len(data) > 0 and (offset + len(data) < num_found)
+            else:
+                has_next = len(data) >= per_page
+        else:
+            logger.warning("Open Library search returned status %s", resp.status_code)
+            if page > 1:
+                has_next = True
+                error = "Open Library returned an error. Please try again."
     except Exception as e:
         logger.warning("Open Library search error: %s", e)
+        if page > 1:
+            has_next = True
+            error = "Couldn't reach Open Library right now. Please try again."
 
-    return results
+    return _build_page_result(
+        results,
+        page=page,
+        per_page=per_page,
+        has_next_page=has_next,
+        provider="open_library",
+        total_count=None,
+        total_trusted=False,
+        default_media_type="novel",
+        error=error,
+    )
 
-def search_local_catalog(query, media_type, genre=None):
-    """Fallback search using titles already stored in media_catalog."""
+
+def search_local_catalog(query, media_type, genre=None, page=1, per_page=LOCAL_PER_PAGE):
+    """Paginated fallback search using titles already stored in media_catalog."""
+    page = _clamp_page(page, max_page=500)
+    per_page = max(1, min(int(per_page), LOCAL_PER_PAGE))
     try:
         from apps.media_catalog.models import Media
-        qs = Media.objects.filter(media_type__iexact=media_type)
+
+        qs = Media.objects.filter(media_type__iexact=media_type).order_by("id")
         if query and query.strip():
             qs = qs.filter(media_title__icontains=query.strip())
-        matches = qs[:60]
-        results = []
+
         g_clean = genre.lower().strip() if genre and genre.lower().strip() != "all" else None
-        for m in matches:
+        matched = []
+        for m in qs:
             genres = m.genre or []
             if g_clean and not any(g_clean in (g or "").lower() for g in genres):
                 continue
-            results.append({
+            matched.append({
                 "external_id": str(m.external_id),
                 "media_type": m.media_type,
                 "media_title": m.media_title,
@@ -494,32 +995,62 @@ def search_local_catalog(query, media_type, genre=None):
                 "media_rate": float(m.media_rate) if m.media_rate is not None else None,
                 "genre": genres,
             })
-        return results
+
+        total_matching = len(matched)
+        start = (page - 1) * per_page
+        end = start + per_page
+        page_slice = matched[start:end]
+        return _build_page_result(
+            page_slice,
+            page=page,
+            per_page=per_page,
+            has_next_page=(end < total_matching),
+            provider="local",
+            total_count=total_matching,
+            total_trusted=True,
+            default_media_type=media_type,
+        )
     except Exception as e:
         logger.warning("Local catalog fallback search error: %s", e)
-        return []
-
-def _normalize_search_results(items):
-    """Sanitize and bound external catalog items before caching or returning."""
-    normalized = []
-    for item in (items or [])[:MAX_RESULTS_RETURNED]:
-        if not isinstance(item, dict):
-            continue
-        cleaned = dict(item)
-        cleaned["external_id"] = str(cleaned.get("external_id") or "").strip()[:100]
-        cleaned["media_title"] = str(cleaned.get("media_title") or "").strip()[:255]
-        cleaned["media_description"] = str(cleaned.get("media_description") or "").strip()[:5000]
-        cleaned["media_image"] = sanitize_image_url(cleaned.get("media_image") or "")
-        cleaned["genre"] = sanitize_genre_list(cleaned.get("genre") or [])
-        normalized.append(cleaned)
-    return normalized
+        return _build_page_result(
+            [],
+            page=page,
+            per_page=per_page,
+            has_next_page=False,
+            provider="local",
+            default_media_type=media_type,
+        )
 
 
-def search_media(query="", media_type="anime", genre=None):
+_VALID_PROVIDERS_BY_TYPE = {
+    "anime": {"anilist", "kitsu", "jikan", "local"},
+    "manga": {"anilist", "kitsu", "jikan", "local"},
+    "movie": {"tmdb", "free_movies", "local"},
+    "novel": {"open_library", "local"},
+}
+
+
+def _call_provider(provider, q, mtype, g, page):
+    """Dispatch a single page lookup to an explicit catalog provider."""
+    if provider == "anilist":
+        return search_anilist(q, mtype, genre=g, page=page)
+    if provider == "kitsu":
+        return search_kitsu(q, mtype, genre=g, page=page)
+    if provider == "jikan":
+        return search_jikan(q, mtype, genre=g, page=page)
+    if provider == "tmdb":
+        return search_tmdb(q, genre=g, page=page)
+    if provider == "free_movies":
+        return search_free_movies(q, genre=g, page=page)
+    if provider == "open_library":
+        return search_open_library(q, genre=g, page=page)
+    return search_local_catalog(q, mtype, genre=g, page=page)
+
+
+def search_media_page(query="", media_type="anime", genre=None, page=1, preferred_provider=""):
     """
-    Search with in-memory caching and resilient multi-provider fallbacks.
-    Supports search by text query, genre filter, or both.
-    Never crashes on API downtime; gracefully cascades to available sources.
+    Search a single progressive page across multi-provider catalogs with caching.
+    Drives pagination via provider `hasNextPage` flags (never relying on AniList total/lastPage).
     """
     q = (query or "").strip().lower()[:MAX_QUERY_LENGTH]
     mtype = (media_type or "anime").strip().lower()
@@ -529,53 +1060,84 @@ def search_media(query="", media_type="anime", genre=None):
     if g.lower() == "all":
         g = ""
 
+    page = _clamp_page(page, max_page=500)
+    provider_hint = (preferred_provider or "").strip().lower()
+    if provider_hint not in _VALID_PROVIDERS_BY_TYPE[mtype]:
+        provider_hint = ""
+
     if not q and not g:
-        return []
+        return _build_page_result(
+            [],
+            page=page,
+            per_page=50,
+            has_next_page=False,
+            provider=provider_hint or "anilist",
+            default_media_type=mtype,
+        )
 
     query_hash = hashlib.sha256(f"{q}|{g.lower()}".encode("utf-8")).hexdigest()
-    cache_key = f"renote:search:{mtype}:{query_hash}"
+    cache_provider = provider_hint or "auto"
+    cache_key = f"renote:search:v2:{mtype}:{cache_provider}:p{page}:{query_hash}"
 
     cached = cache.get(cache_key)
-    if cached is not None:
+    if isinstance(cached, dict) and "results" in cached:
         return cached
 
-    results = []
+    page_payload = None
     try:
-        if mtype in ("anime", "manga"):
-            try:
-                results = search_anilist(q, mtype, genre=g)
-            except Exception as e:
-                logger.warning("AniList search exception: %s", e)
-
-            if not results and q:
-                logger.info("AniList returned 0 results for query hash %s, cascading to Kitsu...", query_hash[:8])
-                try:
-                    results = search_kitsu(q, mtype)
-                except Exception as e:
-                    logger.warning("Kitsu search exception: %s", e)
-
-            if not results and q:
-                logger.info("Kitsu returned 0 results for query hash %s, cascading to Jikan...", query_hash[:8])
-                try:
-                    results = search_jikan(q, mtype)
-                except Exception as e:
-                    logger.warning("Jikan search exception: %s", e)
-
+        # When continuing onto page > 1, stick to the active provider so results stay consistent.
+        if page > 1 and provider_hint:
+            page_payload = _call_provider(provider_hint, q, mtype, g, page)
+        elif mtype in ("anime", "manga"):
+            page_payload = search_anilist(q, mtype, genre=g, page=page)
+            if not page_payload["results"] and page == 1:
+                kitsu_page = search_kitsu(q, mtype, genre=g, page=page)
+                if kitsu_page["results"]:
+                    page_payload = kitsu_page
+                else:
+                    jikan_page = search_jikan(q, mtype, genre=g, page=page)
+                    if jikan_page["results"]:
+                        page_payload = jikan_page
         elif mtype == "movie":
-            results = search_tmdb(q, genre=g)
-
+            page_payload = search_tmdb(q, genre=g, page=page)
         elif mtype == "novel":
-            results = search_open_library(q, genre=g)
-
+            page_payload = search_open_library(q, genre=g, page=page)
     except Exception as e:
-        logger.error("Unexpected search error for %s: %s", mtype, e, exc_info=True)
+        logger.error("Unexpected search error for %s (page %s): %s", mtype, page, e, exc_info=True)
+        page_payload = _build_page_result(
+            [],
+            page=page,
+            per_page=50,
+            has_next_page=(page > 1),
+            provider=provider_hint or "anilist",
+            default_media_type=mtype,
+            error="Couldn't reach the search service right now. Please try again.",
+        )
 
-    if not results:
-        local_results = search_local_catalog(q, mtype, genre=g)
-        if local_results:
-            results = local_results
+    if page_payload is None:
+        page_payload = _build_page_result(
+            [],
+            page=page,
+            per_page=50,
+            has_next_page=False,
+            provider=provider_hint or "local",
+            default_media_type=mtype,
+        )
 
-    results = _normalize_search_results(results)
-    ttl = 3600 if results else 60
-    cache.set(cache_key, results, timeout=ttl)
-    return results
+    # Local DB fallback only when page 1 returned 0 items across external APIs
+    if not page_payload["results"] and page == 1:
+        local_page = search_local_catalog(q, mtype, genre=g, page=page)
+        if local_page["results"]:
+            page_payload = local_page
+
+    # Do not cache transient errors on subsequent pages so retries can succeed immediately
+    if not page_payload.get("error"):
+        ttl = 3600 if page_payload["results"] else 60
+        cache.set(cache_key, page_payload, timeout=ttl)
+
+    return page_payload
+
+
+def search_media(query="", media_type="anime", genre=None, page=1):
+    """Backward-compatible wrapper returning a list of normalized items for one page."""
+    return search_media_page(query=query, media_type=media_type, genre=genre, page=page)["results"]

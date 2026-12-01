@@ -15,6 +15,7 @@ from apps.library.views import MEDIA_GENRES
 from django.http import JsonResponse
 from django.conf import settings
 from apps.library.management.commands.sync_db import run_database_sync
+from renote.cache_utils import invalidate_user_avatar_cache
 from renote.security import is_rate_limited, normalize_and_validate_username
 
 logger = logging.getLogger(__name__)
@@ -97,6 +98,7 @@ def settings_view(request):
         if selected_avatar and selected_avatar in AVAILABLE_AVATARS:
             profile.profile_image = selected_avatar
         profile.save()
+        invalidate_user_avatar_cache(request.user.pk)
 
         settings_obj.dark_mode = request.POST.get('dark_mode') == 'on'
         settings_obj.email_notification = request.POST.get('email_notification') == 'on'

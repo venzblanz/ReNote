@@ -7,6 +7,16 @@ from django.template import loader
 logger = logging.getLogger(__name__)
 
 
+def _mask_email(email):
+    """Mask email local-part before writing operational logs."""
+    raw = str(email or '').strip()
+    if '@' not in raw:
+        return '***'
+    local, domain = raw.split('@', 1)
+    prefix = local[:1] if local else ''
+    return f'{prefix}***@{domain}'
+
+
 class CustomPasswordResetForm(PasswordResetForm):
     """
     Custom password reset form with styled email input matching renote's auth design.
@@ -48,14 +58,15 @@ class CustomPasswordResetForm(PasswordResetForm):
             html_email = loader.render_to_string(html_email_template_name, context)
             email_message.attach_alternative(html_email, "text/html")
 
+        masked_email = _mask_email(to_email)
         try:
             sent_count = email_message.send(fail_silently=False)
-            logger.info("Password reset email sent to %s (sent_count=%s)", to_email, sent_count)
+            logger.info("Password reset email sent to %s (sent_count=%s)", masked_email, sent_count)
         except Exception as exc:
             logger.error(
                 "Failed to send password reset email to %s: %s",
-                to_email,
-                exc,
+                masked_email,
+                exc.__class__.__name__,
                 exc_info=True,
             )
 

@@ -56,6 +56,9 @@ class Media(models.Model):
         constraints = [
             models.UniqueConstraint(fields=['external_id', 'media_type'], name='unique_media_source')
         ]
+        indexes = [
+            models.Index(fields=['media_type', 'media_title'], name='media_type_title_idx'),
+        ]
 
     @property
     def release_season(self):

@@ -11,9 +11,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:ital,wght@0,300..800;1,300..800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="{% static 'css/shared/base.css' %}?v={% now 'U' %}">
-  <link rel="stylesheet" href="{% static 'css/library/library.css' %}?v={% now 'U' %}">
-  <link rel="stylesheet" href="{% static 'css/library/folders.css' %}?v={% now 'U' %}">
+  <link rel="stylesheet" href="{% static 'css/shared/base.css' %}">
+  <link rel="stylesheet" href="{% static 'css/library/library.css' %}">
+  <link rel="stylesheet" href="{% static 'css/library/folders.css' %}">
 </head>
 <body class="folders-page-wrapper">
 
@@ -159,7 +159,7 @@
   </div>
 </div>
 
-<script src="{% static 'js/library/folders.js' %}?v={% now 'U' %}"></script>
+<script src="{% static 'js/library/folders.js' %}"></script>
 {% include 'shared/mobile_nav.html' with active_nav='folders' %}
 
 </body>

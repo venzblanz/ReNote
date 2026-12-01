@@ -148,3 +148,22 @@
   checkHeaderScroll();
 })();
 </script>
+<script src="{% static 'js/shared/ux.js' %}" defer></script>
+<script type="speculationrules">
+{
+  "prefetch": [
+    {
+      "source": "document",
+      "where": {
+        "and": [
+          { "href_matches": "/*" },
+          { "not": { "href_matches": "/login/logout/*" } },
+          { "not": { "href_matches": "/settings/sync/*" } },
+          { "not": { "href_matches": "/library/*/delete/*" } }
+        ]
+      },
+      "eagerness": "conservative"
+    }
+  ]
+}
+</script>
