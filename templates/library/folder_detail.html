@@ -2,8 +2,8 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <link rel="icon" type="image/png" href="{% static 'images/renote_lotus_badge.png' %}?v=2">
-  <link rel="apple-touch-icon" href="{% static 'images/renote_lotus_badge.png' %}?v=2">
+  <link rel="icon" type="image/png" href="{% static 'images/renote_lotus_tab.png' %}?v=3">
+  <link rel="apple-touch-icon" href="{% static 'images/renote_lotus_tab.png' %}?v=3">
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{{ folder.name }} - Folders - renote</title>
@@ -68,7 +68,6 @@
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
       </button>
       {% endif %}
-    </div>
     </div>
   </header>
 
@@ -397,7 +396,7 @@
   <span>Back to top</span>
 </button>
 
-<script id="mediaGenresData" type="application/json">{{ media_genres_json|safe }}</script>
+{{ media_genres|json_script:"mediaGenresData" }}
 <script src="{% static 'js/library/folders.js' %}?v={% now 'U' %}"></script>
 {% include 'shared/mobile_nav.html' with active_nav='folders' %}
 

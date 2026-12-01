@@ -10,8 +10,8 @@
 <meta property="og:url" content="{{ request.build_absolute_uri }}">
 <meta property="og:title" content="{{ meta_title|default:'renote - Track Everything You Watch, Read & Rewatch' }}">
 <meta property="og:description" content="{{ meta_description|default:'Your personal media tracking library across anime, manga, movies, and novels. Log progress, curate collections, and discover your next binge.' }}">
-<meta property="og:image" content="{% if meta_image %}{{ meta_image }}{% else %}{{ request.scheme }}://{{ request.get_host }}{% static 'images/renote_logo_icon.gif' %}{% endif %}">
+<meta property="og:image" content="{% if meta_image %}{{ meta_image }}{% else %}{{ request.scheme }}://{{ request.get_host }}{% static 'images/renote_lotus_tab.png' %}{% endif %}">
 <meta name="twitter:card" content="{% if meta_image %}summary_large_image{% else %}summary{% endif %}">
 <meta name="twitter:title" content="{{ meta_title|default:'renote - Track Everything You Watch, Read & Rewatch' }}">
 <meta name="twitter:description" content="{{ meta_description|default:'Your personal media tracking library across anime, manga, movies, and novels. Log progress, curate collections, and discover your next binge.' }}">
-<meta name="twitter:image" content="{% if meta_image %}{{ meta_image }}{% else %}{{ request.scheme }}://{{ request.get_host }}{% static 'images/renote_logo_icon.gif' %}{% endif %}">
+<meta name="twitter:image" content="{% if meta_image %}{{ meta_image }}{% else %}{{ request.scheme }}://{{ request.get_host }}{% static 'images/renote_lotus_tab.png' %}{% endif %}">

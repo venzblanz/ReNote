@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 
 import os
 from pathlib import Path
+from django.core.exceptions import ImproperlyConfigured
 import dj_database_url
 from dotenv import load_dotenv
 
@@ -20,32 +21,37 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Load environment variables from .env file
 load_dotenv(BASE_DIR / '.env')
 
-# Quick-start development settings - unsuitable for production
-# See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = os.environ.get(
-    'SECRET_KEY',
-    'django-insecure-=6z@&gqo9j#o%dot44cv7h_!)d!0^-h56mb+tp(5aafd8s_im6'
-)
-
 # SECURITY WARNING: don't run with debug turned on in production!
+_default_debug = 'False' if os.environ.get('RENDER') else 'True'
+DEBUG = os.environ.get('DEBUG', _default_debug).lower() in ('true', '1', 'yes')
 
-DEBUG = os.environ.get('DEBUG', 'True').lower() in ('true', '1', 'yes')
+# SECURITY WARNING: keep the secret key used in production secret!
+_env_secret_key = os.environ.get('SECRET_KEY', '').strip()
+if _env_secret_key:
+    SECRET_KEY = _env_secret_key
+elif DEBUG:
+    SECRET_KEY = 'django-insecure-dev-only-change-me'
+else:
+    raise ImproperlyConfigured('SECRET_KEY environment variable must be set when DEBUG=False.')
 
-# Resilient Host Matching
-raw_allowed_hosts = os.environ.get('ALLOWED_HOSTS', '*').split(',')
+# Strict Host Matching (no blanket wildcard '*' in production)
+raw_allowed_hosts = os.environ.get('ALLOWED_HOSTS', '').split(',')
 ALLOWED_HOSTS = []
 for h in raw_allowed_hosts:
     cleaned = h.strip().replace('https://', '').replace('http://', '').strip('/')
-    if cleaned:
+    if cleaned and (cleaned != '*' or DEBUG):
         ALLOWED_HOSTS.append(cleaned)
 
-# Always allow Render domains and local health-check addresses
-for default_host in ['.onrender.com', '127.0.0.1', 'localhost']:
-    if default_host not in ALLOWED_HOSTS and '*' not in ALLOWED_HOSTS:
-        ALLOWED_HOSTS.append(default_host)
+render_hostname = os.environ.get('RENDER_EXTERNAL_HOSTNAME', '').strip()
+if render_hostname and render_hostname not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append(render_hostname)
 
-# CSRF Trusted Origins (required for HTTPS POST requests in Django 4+)
+if DEBUG:
+    for local_host in ('127.0.0.1', 'localhost'):
+        if local_host not in ALLOWED_HOSTS and '*' not in ALLOWED_HOSTS:
+            ALLOWED_HOSTS.append(local_host)
+
+# CSRF Trusted Origins (exact origins only; no wildcard *.onrender.com)
 raw_csrf = os.environ.get('CSRF_TRUSTED_ORIGINS', '').split(',')
 CSRF_TRUSTED_ORIGINS = []
 for origin in raw_csrf:
@@ -53,14 +59,38 @@ for origin in raw_csrf:
     if cleaned:
         if not cleaned.startswith(('http://', 'https://')):
             cleaned = f'https://{cleaned}'
-        CSRF_TRUSTED_ORIGINS.append(cleaned)
+        if cleaned not in CSRF_TRUSTED_ORIGINS:
+            CSRF_TRUSTED_ORIGINS.append(cleaned)
 
-# Always allow onrender.com wildcard subdomains for CSRF
-if 'https://*.onrender.com' not in CSRF_TRUSTED_ORIGINS:
-    CSRF_TRUSTED_ORIGINS.append('https://*.onrender.com')
+if render_hostname:
+    render_origin = f'https://{render_hostname}'
+    if render_origin not in CSRF_TRUSTED_ORIGINS:
+        CSRF_TRUSTED_ORIGINS.append(render_origin)
 
-# Render terminates SSL at reverse proxy and forwards X-Forwarded-Proto
-SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+# Proxy configuration (only trust X-Forwarded-* from configured reverse proxies)
+TRUSTED_PROXY_COUNT = int(os.environ.get('TRUSTED_PROXY_COUNT', '1' if os.environ.get('RENDER') else '0'))
+if TRUSTED_PROXY_COUNT > 0 or not DEBUG:
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+
+# Security headers, cookie flags, and request/upload bounds
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = 'Lax'
+CSRF_COOKIE_SAMESITE = 'Lax'
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = 'strict-origin-when-cross-origin'
+X_FRAME_OPTIONS = 'DENY'
+DATA_UPLOAD_MAX_MEMORY_SIZE = 2 * 1024 * 1024
+FILE_UPLOAD_MAX_MEMORY_SIZE = 2 * 1024 * 1024
+DATA_UPLOAD_MAX_NUMBER_FIELDS = 500
+PASSWORD_RESET_TIMEOUT = 3600
+
+if not DEBUG:
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_SSL_REDIRECT = os.environ.get('SECURE_SSL_REDIRECT', 'True').lower() in ('true', '1', 'yes')
+    SECURE_HSTS_SECONDS = int(os.environ.get('SECURE_HSTS_SECONDS', '31536000'))
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    SECURE_HSTS_PRELOAD = False
 
 INSTALLED_APPS = [
     'django.contrib.admin',
@@ -288,7 +318,7 @@ LOGGING = {
         },
         'anymail': {
             'handlers': ['console'],
-            'level': 'DEBUG',
+            'level': 'WARNING',
             'propagate': False,
         },
     },

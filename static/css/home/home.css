@@ -43,7 +43,7 @@
 .dango-hero-card {
   position: relative;
   width: 100%;
-  min-height: clamp(540px, 78svh, 720px);
+  min-height: clamp(620px, 80svh, 760px);
   border-radius: 0;
   overflow: hidden;
   display: flex;
@@ -51,18 +51,17 @@
   justify-content: space-between;
   background: #09090D;
   border: none;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   box-shadow: none;
   box-sizing: border-box;
 }
 
-/* Background Scene / Backdrop Image positioned on right */
+/* Background Scene / Backdrop Image positioned continuously full-bleed */
 .dango-backdrop {
   position: absolute;
-  inset: -60px;
-  top: 0;
-  width: calc(100% + 120px);
-  height: calc(100% + 80px);
+  inset: 0;
+  width: 100%;
+  height: 100%;
   background-size: cover;
   background-position: center 20%;
   opacity: 0.80;
@@ -101,7 +100,7 @@
 .dango-backdrop-fade-bottom {
   position: absolute;
   inset: 0;
-  background: linear-gradient(0deg, #09090D 0%, rgba(9, 9, 13, 0.88) 18%, transparent 55%);
+  background: linear-gradient(0deg, rgba(9, 9, 13, 0.35) 0%, transparent 18%);
   pointer-events: none;
   z-index: 2;
 }
@@ -111,12 +110,12 @@
   position: relative;
   z-index: 3;
   width: 100%;
-  max-width: 1440px;
+  max-width: none;
   margin: 0 auto;
-  padding: calc(72px + clamp(26px, 4vw, 48px)) var(--gutter, 44px) 20px;
+  padding: calc(74px + clamp(28px, 4vw, 54px)) clamp(22px, 5vw, 88px) 20px;
   display: flex;
   align-items: center;
-  gap: clamp(28px, 4vw, 52px);
+  gap: clamp(28px, 4vw, 56px);
   box-sizing: border-box;
 }
 
@@ -127,16 +126,16 @@
 }
 
 .dango-poster-card {
-  width: clamp(180px, 18vw, 240px);
+  width: clamp(195px, 18.5vw, 280px);
   aspect-ratio: 2 / 3;
-  border-radius: 12px;
+  border-radius: 10px;
   overflow: hidden;
-  border: 1px solid rgba(168, 85, 247, 0.35);
-  box-shadow: -14px 26px 52px rgba(0, 0, 0, 0.85), 0 0 35px rgba(168, 85, 247, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: -14px 26px 52px rgba(0, 0, 0, 0.85);
   position: relative;
   display: block;
   text-decoration: none;
-  background: #120e20;
+  background: #121118;
   transform: perspective(1200px) rotateY(-11deg) rotateX(2.5deg) rotateZ(-1.5deg);
   transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.4s ease, border-color 0.4s ease;
   transform-style: preserve-3d;
@@ -144,8 +143,8 @@
 
 .dango-poster-card:hover {
   transform: perspective(1200px) rotateY(0deg) rotateX(0deg) rotateZ(0deg) scale(1.03) translateY(-4px);
-  box-shadow: 0 28px 60px rgba(0, 0, 0, 0.95), 0 0 50px rgba(168, 85, 247, 0.45);
-  border-color: rgba(168, 85, 247, 0.7);
+  box-shadow: 0 28px 60px rgba(0, 0, 0, 0.95);
+  border-color: rgba(255, 255, 255, 0.28);
 }
 
 .dango-poster-img {
@@ -171,22 +170,23 @@
   bottom: 0;
   left: 0;
   right: 0;
-  padding: 8px 12px;
-  background: linear-gradient(0deg, rgba(7, 6, 12, 0.92) 0%, rgba(7, 6, 12, 0.6) 80%, transparent 100%);
+  padding: 7px 12px;
+  background: rgba(9, 9, 13, 0.92);
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
   display: flex;
   align-items: center;
   justify-content: space-between;
   font-size: 0.6875rem;
   font-weight: 700;
   letter-spacing: 0.08em;
-  color: rgba(255, 255, 255, 0.85);
+  color: rgba(255, 255, 255, 0.72);
   z-index: 2;
 }
 
 .dango-poster-num {
   font-family: var(--font-display);
-  font-weight: 800;
-  color: #C084FC;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.85);
 }
 
 /* Hero Details (RIGHT) */
@@ -416,12 +416,14 @@
   position: relative;
   z-index: 3;
   width: 100%;
-  padding: 16px clamp(24px, 4vw, 48px) 24px;
+  max-width: none;
+  margin: 0 auto;
+  padding: 18px var(--gutter, 44px) 24px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 20px;
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  border-top: none;
   box-sizing: border-box;
 }
 
@@ -440,14 +442,15 @@
 .btn-dango-dropdown {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 14px;
-  border-radius: 999px;
+  gap: 10px;
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 8px;
   background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.14);
   color: #fff;
-  font-size: 0.8125rem;
-  font-weight: 650;
+  font-size: 0.84rem;
+  font-weight: 600;
   cursor: pointer;
   transition: all 0.2s ease;
   white-space: nowrap;
@@ -455,13 +458,15 @@
 
 .btn-dango-dropdown:hover {
   background: rgba(255, 255, 255, 0.1);
-  border-color: rgba(168, 85, 247, 0.5);
+  border-color: rgba(255, 255, 255, 0.25);
 }
 
 .dango-arrow {
-  font-size: 0.75rem;
-  color: rgba(255, 255, 255, 0.6);
+  width: 14px;
+  height: 14px;
+  color: rgba(255, 255, 255, 0.7);
   transition: transform 0.2s ease;
+  flex-shrink: 0;
 }
 
 .dango-dropdown-wrap.open .dango-arrow {
@@ -476,7 +481,7 @@
   background: #100B1D;
   border: 1px solid rgba(168, 85, 247, 0.3);
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.85), 0 0 20px rgba(124, 58, 237, 0.2);
-  border-radius: 14px;
+  border-radius: 10px;
   padding: 6px;
   display: none;
   flex-direction: column;
@@ -593,26 +598,33 @@
 }
 
 .btn-dango-ctrl {
-  width: 36px;
-  height: 36px;
+  width: 42px;
+  height: 42px;
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid rgba(255, 255, 255, 0.12);
-  color: #fff;
-  font-size: 0.875rem;
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 0.95rem;
   font-weight: 700;
-  display: grid;
-  place-items: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
   transition: all 0.18s ease;
   line-height: 1;
+  padding: 0;
+}
+
+.btn-dango-ctrl svg {
+  display: block;
+  pointer-events: none;
 }
 
 .btn-dango-ctrl:hover {
   background: rgba(255, 255, 255, 0.14);
-  border-color: rgba(168, 85, 247, 0.6);
-  transform: scale(1.08);
-  box-shadow: 0 0 14px rgba(168, 85, 247, 0.4);
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+  transform: scale(1.06);
 }
 
 .btn-dango-ctrl:active {
@@ -624,7 +636,9 @@
    ============================================================================= */
 .dango-strip-section {
   width: 100%;
-  padding: 10px var(--gutter) 6px;
+  padding: 24px 0 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  background: transparent;
   box-sizing: border-box;
 }
 
@@ -632,14 +646,16 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 4px;
   width: 100%;
-  padding: 8px 16px;
-  border-radius: 16px;
-  background: rgba(13, 10, 22, 0.6);
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  max-width: none;
+  margin: 0 auto;
+  padding: 0 var(--gutter, 28px);
+  border-radius: 0;
+  background: transparent;
+  border: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   overflow-x: auto;
   scrollbar-width: none;
   box-sizing: border-box;
@@ -649,14 +665,15 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 9px 20px;
-  border-radius: 10px;
+  padding: 15px 28px;
+  border-radius: 0;
   background: transparent;
   border: 0;
-  color: rgba(240, 237, 255, 0.65);
+  border-bottom: 2px solid transparent;
+  color: rgba(255, 255, 255, 0.56);
   font-family: var(--font-body);
   font-size: 0.875rem;
-  font-weight: 650;
+  font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
   transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
@@ -664,13 +681,14 @@
 
 .dango-format-tab:hover {
   color: #fff;
-  background: rgba(255, 255, 255, 0.05);
+  background: rgba(255, 255, 255, 0.03);
 }
 
 .dango-format-tab.active {
-  background: #7C3AED;
-  color: #fff;
-  box-shadow: 0 4px 18px rgba(124, 58, 237, 0.5);
+  background: linear-gradient(180deg, rgba(124, 58, 237, 0.02) 0%, rgba(124, 58, 237, 0.14) 100%);
+  color: #A78BFA;
+  border-bottom-color: #7C3AED;
+  box-shadow: none;
 }
 
 .tab-glyph {
@@ -708,29 +726,28 @@
 .title-stack {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .section-eyebrow {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   font-size: 0.72rem;
-  font-weight: 800;
+  font-weight: 750;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: #C084FC;
+  color: #8B5CF6;
   margin: 0;
   line-height: 1.4;
 }
 
 .section-eyebrow::before {
   content: '';
-  width: 18px;
-  height: 3px;
+  width: 16px;
+  height: 2px;
   border-radius: 999px;
-  background: linear-gradient(90deg, #7C3AED 0%, #C084FC 100%);
-  box-shadow: 0 0 10px rgba(168, 85, 247, 0.5);
+  background: #7C3AED;
   flex: none;
 }
 
@@ -848,15 +865,6 @@
   color: rgba(255, 255, 255, 0.5);
   white-space: nowrap;
 }
-  font-size: 0.65rem;
-  font-weight: 700;
-  padding: 2px 6px;
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  color: rgba(255, 255, 255, 0.5);
-  white-space: nowrap;
-}
 
 .command-search-input {
   background: transparent;
@@ -918,10 +926,10 @@ body.modal-open {
 .picker-sheet {
   width: 100%;
   max-width: 520px;
-  background: #0e0d16;
-  border: 1px solid rgba(168, 85, 247, 0.25);
-  box-shadow: 0 -20px 60px rgba(0, 0, 0, 0.8), 0 0 40px rgba(139, 92, 246, 0.16);
-  border-radius: 24px 24px 0 0;
+  background: linear-gradient(180deg, rgba(22, 22, 29, 0.98) 0%, rgba(12, 12, 16, 0.99) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  box-shadow: 0 -24px 64px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  border-radius: 20px 20px 0 0;
   padding: 16px 20px calc(24px + env(safe-area-inset-bottom, 0px));
   box-sizing: border-box;
   transform: translateY(100%);
@@ -941,10 +949,10 @@ body.modal-open {
     padding: 24px;
   }
   .picker-sheet {
-    border-radius: 24px;
-    padding: 26px 28px 28px;
+    border-radius: 18px;
+    padding: 24px 26px 26px;
     transform: scale(0.95) translateY(12px);
-    box-shadow: 0 32px 80px rgba(0, 0, 0, 0.85), 0 0 40px rgba(139, 92, 246, 0.2);
+    box-shadow: 0 32px 80px rgba(0, 0, 0, 0.88), inset 0 1px 0 rgba(255, 255, 255, 0.1);
   }
   .picker-modal-backdrop.open .picker-sheet {
     transform: scale(1) translateY(0);
@@ -971,17 +979,7 @@ body.modal-open {
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 20px;
-}
-
-.sheet-eyebrow {
-  font-size: 0.6875rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: #C084FC;
-  margin-bottom: 3px;
-  display: block;
+  margin-bottom: 18px;
 }
 
 .sheet-title {
@@ -989,7 +987,7 @@ body.modal-open {
   font-size: 1.35rem;
   font-weight: 800;
   color: #fff;
-  margin: 0 0 3px;
+  margin: 0 0 4px;
   line-height: 1.2;
   letter-spacing: -0.02em;
 }
@@ -1001,26 +999,27 @@ body.modal-open {
 }
 
 .sheet-close-btn {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  color: rgba(255, 255, 255, 0.7);
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.72);
   display: grid;
   place-items: center;
   cursor: pointer;
-  font-size: 1rem;
+  font-size: 0.95rem;
   flex-shrink: 0;
-  transition: background 0.2s ease, color 0.2s ease;
+  transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
 }
 
 .sheet-close-btn:hover {
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.2);
   color: #fff;
 }
 
-/* Filter Chips (Instagram / YouTube Style) */
+/* Filter Chips */
 .picker-chips-section {
   margin-bottom: 16px;
 }
@@ -1031,17 +1030,17 @@ body.modal-open {
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.4);
+  color: rgba(255, 255, 255, 0.42);
   margin-bottom: 8px;
 }
 
 .picker-filter-chips {
   display: flex;
-  gap: 7px;
+  gap: 8px;
   overflow-x: auto;
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
-  padding-bottom: 2px;
+  padding: 2px 0;
 }
 
 .picker-filter-chips::-webkit-scrollbar {
@@ -1049,11 +1048,11 @@ body.modal-open {
 }
 
 .filter-chip {
-  padding: 7px 15px;
-  border-radius: 999px;
+  padding: 7px 14px;
+  border-radius: 8px;
   background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  color: rgba(255, 255, 255, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.65);
   font-family: var(--font-body);
   font-size: 0.8125rem;
   font-weight: 600;
@@ -1064,15 +1063,15 @@ body.modal-open {
 
 .filter-chip:hover {
   color: #fff;
-  border-color: rgba(168, 85, 247, 0.35);
-  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.08);
 }
 
 .filter-chip.active {
-  background: linear-gradient(135deg, #9333EA 0%, #7C3AED 100%);
-  border-color: rgba(168, 85, 247, 0.6);
+  background: linear-gradient(135deg, #7C3AED 0%, #6366F1 100%);
+  border-color: rgba(255, 255, 255, 0.2);
   color: #fff;
-  box-shadow: 0 4px 14px rgba(147, 51, 234, 0.4);
+  box-shadow: 0 4px 14px rgba(124, 58, 237, 0.35);
 }
 
 .picker-sheet-actions {
@@ -1082,35 +1081,26 @@ body.modal-open {
 .btn-roll-pick {
   position: relative;
   width: 100%;
-  height: 48px;
-  border-radius: 999px;
-  border: 0;
-  background: linear-gradient(135deg, #7C3AED 0%, #9333EA 50%, #C084FC 100%);
+  height: 46px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: linear-gradient(135deg, #7C3AED 0%, #6366F1 100%);
   color: #fff;
   font-family: var(--font-display);
-  font-size: 0.95rem;
-  font-weight: 700;
+  font-size: 0.9375rem;
+  font-weight: 750;
   cursor: pointer;
-  box-shadow: 0 10px 28px rgba(124, 58, 237, 0.45);
-  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.2s ease, box-shadow 0.2s ease;
+  box-shadow: 0 4px 20px rgba(124, 58, 237, 0.45);
+  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), filter 0.2s ease, box-shadow 0.22s ease;
   display: flex;
   align-items: center;
   justify-content: center;
-  animation: btn-roll-glow 3.2s ease-in-out infinite;
-}
-
-@keyframes btn-roll-glow {
-  0%, 100% {
-    box-shadow: 0 10px 28px rgba(124, 58, 237, 0.45), 0 0 0 0 rgba(168, 85, 247, 0.3);
-  }
-  50% {
-    box-shadow: 0 12px 36px rgba(168, 85, 247, 0.75), 0 0 20px rgba(236, 72, 153, 0.4);
-  }
 }
 
 .btn-roll-pick:hover {
-  filter: brightness(1.15);
-  transform: translateY(-2px) scale(1.01);
+  filter: brightness(1.12);
+  transform: translateY(-2px);
+  box-shadow: 0 8px 28px rgba(124, 58, 237, 0.6);
 }
 
 .btn-roll-pick:active {
@@ -1127,7 +1117,7 @@ body.modal-open {
 }
 
 /* =============================================================================
-   Interactive Chooser 3D Card Stage & Shuffle Animation
+   Pick for Me 3D Card Stage & Shuffle Animation
    ============================================================================= */
 .picker-stage-wrap {
   position: relative;
@@ -1139,22 +1129,23 @@ body.modal-open {
 .picker-card-deck {
   position: relative;
   width: 100%;
-  min-height: 130px;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 18px;
+  min-height: 138px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  border-radius: 14px;
   overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 14px;
+  padding: 16px;
   box-sizing: border-box;
   transition: border-color 0.3s ease, box-shadow 0.3s ease;
 }
 
 .picker-card-deck.is-shuffling {
-  border-color: rgba(109, 93, 252, 0.6);
-  box-shadow: 0 0 28px rgba(109, 93, 252, 0.25), inset 0 0 16px rgba(109, 93, 252, 0.1);
+  border-color: rgba(99, 102, 241, 0.55);
+  box-shadow: 0 0 24px rgba(99, 102, 241, 0.2), inset 0 0 14px rgba(124, 58, 237, 0.08);
 }
 
 .picker-idle-state {
@@ -1163,22 +1154,19 @@ body.modal-open {
   align-items: center;
   justify-content: center;
   text-align: center;
-  gap: 6px;
-  padding: 8px 0;
+  gap: 5px;
+  padding: 4px 0;
   transition: opacity 0.2s ease;
 }
 
-.picker-idle-icon-wrap {
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  background: rgba(109, 93, 252, 0.12);
-  border: 1px solid rgba(109, 93, 252, 0.3);
-  color: #C084FC;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.picker-idle-mascot {
+  width: 88px;
+  height: auto;
+  display: block;
+  object-fit: contain;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.55));
   margin-bottom: 2px;
+  pointer-events: none;
 }
 
 .picker-idle-label {
@@ -1287,11 +1275,11 @@ body.modal-open {
   align-items: center;
   gap: 14px;
   width: 100%;
-  padding: 10px 14px;
-  background: rgba(109, 93, 252, 0.12);
-  border: 1px solid rgba(109, 93, 252, 0.45);
-  border-radius: 14px;
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.6), 0 0 25px rgba(109, 93, 252, 0.35);
+  padding: 12px 14px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.08);
   text-decoration: none;
   animation: winnerSnapIn 0.42s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
   box-sizing: border-box;
@@ -1316,36 +1304,39 @@ body.modal-open {
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  background: #6d5dfc;
-  color: #ffffff;
+  background: rgba(124, 58, 237, 0.22);
+  border: 1px solid rgba(124, 58, 237, 0.45);
+  color: #DDD6FE;
   padding: 2px 7px;
-  border-radius: 9999px;
+  border-radius: 6px;
   align-self: flex-start;
   margin-bottom: 2px;
 }
 
 .btn-open-winner {
-  height: 34px;
+  height: 36px;
   padding: 0 14px;
-  border-radius: 9999px;
-  background: #6d5dfc;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #7C3AED 0%, #6366F1 100%);
+  border: 1px solid rgba(255, 255, 255, 0.2);
   color: #ffffff;
   font-family: var(--font-display);
-  font-size: 0.8rem;
+  font-size: 0.8125rem;
   font-weight: 700;
   display: flex;
   align-items: center;
   gap: 5px;
-  border: none;
   cursor: pointer;
   flex-shrink: 0;
+  box-shadow: 0 4px 14px rgba(124, 58, 237, 0.4);
   transition: all 0.2s ease;
   text-decoration: none;
 }
 
 .btn-open-winner:hover {
-  background: #7c6dfd;
+  filter: brightness(1.12);
   transform: translateY(-1px);
+  box-shadow: 0 6px 20px rgba(124, 58, 237, 0.55);
 }
 
 .pick-empty-notice {
@@ -1372,9 +1363,11 @@ body.modal-open {
 .dash-library-section {
   position: relative;
   width: 100%;
-  padding: 24px var(--gutter) 64px;
-  border-top: 1px solid rgba(168, 85, 247, 0.1);
-  background: rgba(10, 8, 18, 0.35);
+  max-width: none;
+  margin: 0 auto;
+  padding: 44px var(--gutter, 44px) 64px;
+  border-top: none;
+  background: transparent;
   box-sizing: border-box;
 }
 
@@ -1393,15 +1386,6 @@ body.modal-open {
   margin-bottom: 24px;
   gap: 16px;
   flex-wrap: wrap;
-}
-
-.section-eyebrow {
-  font-size: 0.6875rem;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  color: #A855F7;
-  display: block;
-  margin-bottom: 4px;
 }
 
 .dash-section-title {
@@ -1970,33 +1954,33 @@ body.modal-open {
 }
 
 @media (max-width: 768px) {
-  /* Complete Poster Hide on Mobile Phones (matching Dango mobile screenshot) */
+  /* Complete Poster Hide on Narrow Screens (matching Dango layout) */
   .dango-poster-wrap {
     display: none !important;
   }
 
   .dango-hero-card {
-    min-height: clamp(480px, 68svh, 620px);
+    min-height: clamp(560px, 76svh, 700px);
   }
 
   .dango-hero-inner {
-    padding: calc(60px + 24px) 18px 20px !important;
+    padding: calc(64px + 32px) 20px 24px !important;
     gap: 14px;
   }
 
   .dango-hero-details {
     max-width: 100%;
-    gap: 10px;
+    gap: 12px;
   }
 
   .dango-hero-title {
-    font-size: clamp(1.4rem, 5.5vw, 1.85rem);
+    font-size: clamp(1.55rem, 5vw, 2.15rem);
     line-height: 1.18;
-    letter-spacing: -0.02em;
+    letter-spacing: -0.025em;
   }
 
   .dango-meta-primary {
-    font-size: 0.75rem;
+    font-size: 0.78rem;
     gap: 6px;
   }
 
@@ -2010,74 +1994,79 @@ body.modal-open {
   }
 
   .dango-synopsis {
-    font-size: 0.8125rem;
-    line-height: 1.5;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
+    font-size: 0.84rem;
+    line-height: 1.55;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
     margin: 2px 0 10px;
   }
 
   .dango-actions {
     display: flex;
-    gap: 10px;
-    width: 100%;
+    gap: 12px;
+    width: auto;
   }
 
   .btn-dango-primary,
   .btn-dango-secondary {
-    flex: 1;
-    justify-content: center;
-    padding: 10px 16px;
+    padding: 10px 20px;
     font-size: 0.875rem;
     border-radius: 8px;
   }
 
-  /* Bottom Carousel Controls on Mobile */
+  /* Bottom Carousel Controls: hide counter & stretch progress bar on one single row like Dango */
   .dango-bottom-bar {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 12px;
-    padding: 12px 18px 18px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 16px 20px 24px;
+  }
+
+  .dango-counter-block {
+    display: none;
   }
 
   .dango-bottom-left {
-    justify-content: space-between;
-    width: 100%;
-    gap: 10px;
+    flex: 1;
+    min-width: 0;
+    gap: 14px;
   }
 
   .dango-progress-track {
-    max-width: 160px;
+    flex: 1;
+    min-width: 48px;
+    max-width: none;
   }
 
   .dango-bottom-right {
-    justify-content: center;
-    width: 100%;
-    gap: 12px;
+    flex-shrink: 0;
+    gap: 8px;
   }
 
-  /* Format Strip on Mobile */
+  /* Format Strip on Mobile/Split matching Dango underline style */
   .dango-strip-section {
-    padding: 10px 14px 4px;
+    padding: 18px 0 0;
   }
 
   .dango-format-strip {
-    justify-content: flex-start;
-    padding: 6px 8px;
-    border-radius: 10px;
+    justify-content: center;
+    padding: 0 12px;
+    border-radius: 0;
   }
 
   .dango-format-tab {
-    padding: 7px 14px;
-    font-size: 0.8125rem;
-    border-radius: 8px;
+    padding: 14px 18px;
+    font-size: 0.84rem;
+    border-radius: 0;
   }
 
-  /* Section Header on Mobile */
+  /* Section Header with generous top space matching Dango */
   .dash-library-section {
-    padding: 16px 14px 56px;
+    padding: 36px 16px 56px;
   }
 
+  .dango-section-header,
   .dango-collection-header {
     flex-direction: column;
     align-items: stretch;
@@ -2098,6 +2087,56 @@ body.modal-open {
     max-width: 100%;
     width: 100%;
   }
+}
+
+@media (max-width: 540px) {
+  .dango-hero-card {
+    min-height: clamp(510px, 70svh, 640px);
+  }
+  .dango-hero-inner {
+    padding: calc(60px + 24px) 16px 20px !important;
+  }
+  .dango-bottom-bar {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 14px 16px 20px;
+  }
+  .dango-bottom-left {
+    flex: 1;
+    min-width: 0;
+    gap: 10px;
+  }
+  .btn-dango-dropdown {
+    height: 36px;
+    padding: 0 12px;
+    gap: 8px;
+    font-size: 0.8rem;
+  }
+  .dango-progress-track {
+    gap: 4px;
+    min-width: 36px;
+    max-width: none;
+  }
+  .dango-bottom-right {
+    flex-shrink: 0;
+    gap: 6px;
+  }
+  .btn-dango-ctrl {
+    width: 36px;
+    height: 36px;
+  }
+  .dango-format-strip {
+    justify-content: flex-start;
+  }
+  .dango-format-tab {
+    padding: 13px 14px;
+    font-size: 0.8125rem;
+  }
+}
+
+@media (max-width: 768px) {
 
   .dash-layout-grid {
     grid-template-columns: 1fr;

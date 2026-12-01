@@ -2,12 +2,12 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <link rel="icon" type="image/png" href="{% static 'images/renote_lotus_badge.png' %}?v=2">
-  <link rel="apple-touch-icon" href="{% static 'images/renote_lotus_badge.png' %}?v=2">
+  <link rel="icon" type="image/png" href="{% static 'images/renote_lotus_tab.png' %}?v=3">
+  <link rel="apple-touch-icon" href="{% static 'images/renote_lotus_tab.png' %}?v=3">
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{{ media.media_title }} - renote</title>
-  {% include 'shared/seo_meta.html' with meta_title=media.media_title|add:" - renote" meta_description=media.media_description|truncatewords:25 meta_image=media.media_image og_type="video.other" %}
+  {% include 'shared/seo_meta.html' with meta_title=media.media_title|add:" - renote" meta_description=media.media_description|truncatewords:25 meta_image=safe_media_image og_type="video.other" %}
   <link rel="stylesheet" href="{% static 'css/shared/base.css' %}?v={% now 'U' %}">
   <link rel="stylesheet" href="{% static 'css/library/library.css' %}">
   <link rel="stylesheet" href="{% static 'css/library/media_detail.css' %}?v={% now 'U' %}">
@@ -15,8 +15,8 @@
 <body class="detail-page-wrapper">
 
 {% include 'shared/dash_header.html' with active_nav='library' %}
-{% if media.media_image %}
-  <div class="detail-backdrop-banner" style="background-image: url('{{ media.media_image }}');"></div>
+{% if safe_media_image %}
+  <div class="detail-backdrop-banner" style="background-image: url('{{ safe_media_image }}');"></div>
 {% else %}
   <div class="detail-backdrop-banner" style="background-image: url('{% static 'images/moon.png' %}');"></div>
 {% endif %}
@@ -46,8 +46,8 @@
   <div class="detail-showcase-grid">
     <div class="detail-poster-col">
       <div class="detail-poster-card">
-        {% if media.media_image %}
-          <img src="{{ media.media_image }}" alt="{{ media.media_title }}" class="detail-poster-img" onerror="this.onerror=null; this.src='{% static 'images/moon.png' %}';">
+        {% if safe_media_image %}
+          <img src="{{ safe_media_image }}" alt="{{ media.media_title }}" class="detail-poster-img" onerror="this.onerror=null; this.src='{% static 'images/moon.png' %}';">
         {% else %}
           <div class="detail-poster-placeholder">{{ media.media_title }}</div>
         {% endif %}

@@ -1,6 +1,7 @@
 from django import forms
 from django.contrib.auth.forms import UserCreationForm
 from apps.accounts.models import User
+from renote.security import normalize_and_validate_username
 
 class RegisterForm(UserCreationForm):
     email = forms.EmailField(
@@ -22,9 +23,8 @@ class RegisterForm(UserCreationForm):
         fields = ['username', 'email', 'password1', 'password2']
 
     def clean_username(self):
-        username = self.cleaned_data.get('username', '').strip()
-        if not username:
-            raise forms.ValidationError("Please choose a username.")
+        raw_username = self.cleaned_data.get('username', '')
+        username = normalize_and_validate_username(raw_username)
         if User.objects.filter(username__iexact=username).exists():
             raise forms.ValidationError("This username is already taken. Please choose another.")
         return username

@@ -18,7 +18,7 @@ body.settings-body::after {
 }
 
 .settings-shell {
-  max-width: 1280px;
+  max-width: none;
   width: 100%;
   margin: 0 auto;
   padding: calc(72px + 28px) var(--gutter, 28px) clamp(80px, 10vw, 120px);

@@ -5,7 +5,7 @@
 }
 
 .folders-shell {
-  max-width: 1440px !important;
+  max-width: none !important;
   width: 100% !important;
   margin: 0 auto !important;
   padding: calc(72px + 24px) var(--gutter, 28px) 80px !important;
@@ -14,16 +14,22 @@
 
 @media (max-width: 768px) {
   .folders-shell {
-    padding: calc(60px + 20px) 16px 90px !important;
+    padding: calc(60px + 20px) 14px 90px !important;
+    max-width: 100% !important;
+    overflow-x: clip !important;
   }
 }
 
 .folders-top-nav {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px 12px;
   margin-bottom: 20px;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .btn-back-link {
@@ -38,6 +44,7 @@
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid rgba(255, 255, 255, 0.08);
   text-decoration: none;
+  flex-shrink: 0;
   transition: all 0.2s ease;
 }
 
@@ -51,8 +58,13 @@
   font-size: 0.78rem;
   color: var(--faint);
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 4px 6px;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .folders-breadcrumbs a {
@@ -822,23 +834,26 @@
     align-items: center !important;
     gap: 8px !important;
     width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
     margin-top: 4px;
   }
   .folder-header-actions .btn-action-add-titles {
     flex: 1 1 auto !important;
     min-width: 0 !important;
     height: 42px !important;
-    padding: 0 14px !important;
-    font-size: 0.875rem !important;
+    padding: 0 12px !important;
+    font-size: 0.85rem !important;
     justify-content: center !important;
     white-space: nowrap !important;
   }
   .folder-header-actions .btn-action-edit {
     flex: 0 1 auto !important;
-    min-width: 76px !important;
+    min-width: 68px !important;
     height: 42px !important;
-    padding: 0 14px !important;
-    font-size: 0.875rem !important;
+    padding: 0 12px !important;
+    font-size: 0.85rem !important;
     justify-content: center !important;
     white-space: nowrap !important;
   }

@@ -78,6 +78,19 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
+  function safeUrl(url, allowRelative = false) {
+    if (!url || typeof url !== "string") return "";
+    const trimmed = url.trim();
+    if (!trimmed || /[\s"'<>()`\\]/.test(trimmed)) return "";
+    if (allowRelative && /^\/[^/]/.test(trimmed)) {
+      return trimmed;
+    }
+    if (/^https?:\/\//i.test(trimmed)) {
+      return trimmed;
+    }
+    return "";
+  }
+
   function getUserLibraryItems() {
     const cards = document.querySelectorAll("#libraryGrid .media-card");
     const items = [];
@@ -157,9 +170,10 @@ document.addEventListener("DOMContentLoaded", () => {
         const safeType = escapeHtml(temp.type);
         const safeStatus = escapeHtml(temp.status || "In Library");
 
+        const safeImg = safeUrl(temp.img);
         modalPickResult.innerHTML = `
           <div class="shuffling-card-view">
-            ${temp.img ? `<img src="${temp.img}" alt="${safeTitle}" class="shuffle-card-cover">` : '<div class="shuffle-card-cover-placeholder">★</div>'}
+            ${safeImg ? `<img src="${escapeHtml(safeImg)}" alt="${safeTitle}" class="shuffle-card-cover">` : '<div class="shuffle-card-cover-placeholder">★</div>'}
             <div class="shuffle-card-details">
               <span class="shuffle-card-type">${safeType}</span>
               <h4 class="shuffle-card-title">${safeTitle}</h4>
@@ -178,17 +192,18 @@ document.addEventListener("DOMContentLoaded", () => {
           const chosenTitle = escapeHtml(chosen.title);
           const chosenType = escapeHtml(chosen.type);
           const chosenStatus = escapeHtml(chosen.status || "In Library");
-          const detailUrl = chosen.url || "#";
+          const chosenImg = safeUrl(chosen.img);
+          const detailUrl = safeUrl(chosen.url, true) || "#";
 
           modalPickResult.innerHTML = `
             <div class="pick-winner-card">
-              ${chosen.img ? `<img src="${chosen.img}" alt="${chosenTitle}" class="shuffle-card-cover">` : '<div class="shuffle-card-cover-placeholder">★</div>'}
+              ${chosenImg ? `<img src="${escapeHtml(chosenImg)}" alt="${chosenTitle}" class="shuffle-card-cover">` : '<div class="shuffle-card-cover-placeholder">★</div>'}
               <div class="shuffle-card-details">
                 <span class="winner-badge-pill">Selected Pick</span>
                 <h4 class="shuffle-card-title">${chosenTitle}</h4>
                 <span class="shuffle-card-status">${chosenType} • ${chosenStatus}</span>
               </div>
-              <a href="${detailUrl}" class="btn-open-winner" title="View details for ${chosenTitle}">
+              <a href="${escapeHtml(detailUrl)}" class="btn-open-winner" title="View details for ${chosenTitle}">
                 <span>View</span>
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m9 18 6-6-6-6"/></svg>
               </a>
@@ -374,27 +389,31 @@ document.addEventListener("DOMContentLoaded", () => {
       dangoHeroDetails.classList.add("anim-slide");
     }
 
+    const safeImg = safeUrl(fav.image);
+    const safeDetailUrl = safeUrl(fav.detail_url, true) || "#";
+
     // 5. Update Backdrop Image
     if (billboardBackdrop) {
-      if (fav.image) {
+      if (safeImg) {
         billboardBackdrop.style.opacity = "0.2";
         setTimeout(() => {
-          billboardBackdrop.style.backgroundImage = `url("${fav.image}")`;
+          billboardBackdrop.style.backgroundImage = `url("${safeImg}")`;
           billboardBackdrop.classList.remove("default");
           billboardBackdrop.style.opacity = "0.55";
         }, 120);
       } else {
+        billboardBackdrop.style.backgroundImage = "";
         billboardBackdrop.classList.add("default");
       }
     }
 
     // 6. Update Poster & Tag (Slides into view with 3D perspective)
-    if (billboardPosterImg && fav.image) {
-      billboardPosterImg.src = fav.image;
+    if (billboardPosterImg && safeImg) {
+      billboardPosterImg.src = safeImg;
       billboardPosterImg.alt = fav.title;
     }
     if (billboardPosterLink) {
-      billboardPosterLink.href = fav.detail_url;
+      billboardPosterLink.href = safeDetailUrl;
     }
     if (dangoPosterTag) {
       dangoPosterTag.textContent = fav.type_upper || (fav.type || "MEDIA").toUpperCase();
@@ -406,7 +425,7 @@ document.addEventListener("DOMContentLoaded", () => {
     // 7. Update Title & Links
     if (billboardTitleLink) {
       billboardTitleLink.textContent = fav.title;
-      billboardTitleLink.href = fav.detail_url;
+      billboardTitleLink.href = safeDetailUrl;
     }
 
     // 7. Meta Line 1: TYPE • STATUS • REWATCHES
@@ -501,16 +520,19 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     // Play / Pause Toggle
+    const PAUSE_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>';
+    const PLAY_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>';
+
     if (dangoPlayPauseBtn) {
       dangoPlayPauseBtn.addEventListener("click", () => {
         if (isAutoplayRunning) {
           pauseAutoplay();
           isAutoplayRunning = false;
-          dangoPlayPauseBtn.textContent = "▶";
+          dangoPlayPauseBtn.innerHTML = PLAY_SVG;
           dangoPlayPauseBtn.title = "Resume Autoplay";
         } else {
           isAutoplayRunning = true;
-          dangoPlayPauseBtn.textContent = "❚❚";
+          dangoPlayPauseBtn.innerHTML = PAUSE_SVG;
           dangoPlayPauseBtn.title = "Pause Autoplay";
           startAutoplay();
         }

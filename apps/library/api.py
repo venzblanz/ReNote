@@ -3,16 +3,21 @@ import re
 import hashlib
 import logging
 from datetime import date, datetime
+from urllib.parse import quote
 from django.conf import settings
 from django.core.cache import cache
 import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util import Retry
+from renote.security import sanitize_image_url, sanitize_genre_list
 
 logger = logging.getLogger(__name__)
 
 USER_AGENT = "renote/1.0 (+https://renote.app; anime-media-tracker)"
 DEFAULT_TIMEOUT = (3.0, 5.0)  # (connect_timeout, read_timeout) in seconds
+MAX_QUERY_LENGTH = 120
+MAX_GENRE_LENGTH = 40
+MAX_RESULTS_RETURNED = 40
 
 def _get_http_session():
     """Create a persistent requests session configured with connection pooling and retries."""
@@ -263,11 +268,11 @@ def search_free_movies(query, genre=None):
 
     if query and query.strip():
         try:
-            q_clean = re.sub(r'[^a-zA-Z0-9\s]', '', query).strip().lower()
-            q_slug = re.sub(r'\s+', '_', q_clean)
-            if q_slug:
+            q_clean = re.sub(r'[^a-zA-Z0-9\s]', '', query[:MAX_QUERY_LENGTH]).strip().lower()
+            q_slug = re.sub(r'\s+', '_', q_clean)[:60].strip('_')
+            if q_slug and q_slug[0].isalnum():
                 first_char = q_slug[0]
-                url = f"https://v3.sg.media-imdb.com/suggestion/{first_char}/{q_slug}.json"
+                url = f"https://v3.sg.media-imdb.com/suggestion/{first_char}/{quote(q_slug, safe='_')}.json"
                 resp = _SESSION.get(url, timeout=DEFAULT_TIMEOUT)
                 if resp.status_code == 200:
                     for item in resp.json().get("d", []):
@@ -399,37 +404,43 @@ def search_tmdb(query, genre=None):
 def search_open_library(query, genre=None):
     """Search Open Library for novels and books with query and/or genre (subject)."""
     results = []
-    genre_clean = genre.strip() if genre and genre.strip().lower() != "all" else None
+    q_clean = (query or "").strip()[:MAX_QUERY_LENGTH]
+    genre_raw = (genre or "").strip()[:MAX_GENRE_LENGTH]
+    genre_clean = genre_raw if genre_raw and genre_raw.lower() != "all" else None
 
-    if (not query or not query.strip()) and genre_clean:
+    if not q_clean and genre_clean:
         try:
-            subj = genre_clean.lower().replace(" ", "_")
+            subj = re.sub(r'[^a-z0-9_-]', '', genre_clean.lower().replace(" ", "_"))[:MAX_GENRE_LENGTH]
+            if not subj:
+                subj = "fiction"
             resp = _SESSION.get(
-                f"https://openlibrary.org/subjects/{subj}.json?limit=50",
+                f"https://openlibrary.org/subjects/{quote(subj, safe='_-')}.json",
+                params={"limit": MAX_RESULTS_RETURNED},
                 timeout=DEFAULT_TIMEOUT,
             )
             if resp.status_code == 200:
                 works = resp.json().get("works", [])
-                for item in works:
+                for item in works[:MAX_RESULTS_RETURNED]:
                     cover_id = item.get("cover_id")
                     year = item.get("first_publish_year")
+                    img = f"https://covers.openlibrary.org/b/id/{cover_id}-L.jpg" if cover_id else ""
                     results.append({
                         "external_id": item.get("key") or "",
                         "media_type": "novel",
                         "media_title": item.get("title") or "",
                         "media_description": "",
-                        "media_image": f"https://covers.openlibrary.org/b/id/{cover_id}-L.jpg" if cover_id else "",
+                        "media_image": sanitize_image_url(img),
                         "media_release_date": _parse_date(str(year)) if year else None,
                         "media_rate": None,
-                        "genre": [genre_clean],
+                        "genre": sanitize_genre_list([genre_clean]),
                     })
                 return results
         except Exception as e:
             logger.warning("Open Library subjects query error: %s", e)
 
-    search_term = (query or "").strip() or (genre_clean or "novel")
-    params = {"q": search_term, "limit": 50}
-    if genre_clean and query and query.strip():
+    search_term = q_clean or (genre_clean or "novel")
+    params = {"q": search_term, "limit": MAX_RESULTS_RETURNED}
+    if genre_clean and q_clean:
         params["subject"] = genre_clean
 
     try:
@@ -488,15 +499,33 @@ def search_local_catalog(query, media_type, genre=None):
         logger.warning("Local catalog fallback search error: %s", e)
         return []
 
+def _normalize_search_results(items):
+    """Sanitize and bound external catalog items before caching or returning."""
+    normalized = []
+    for item in (items or [])[:MAX_RESULTS_RETURNED]:
+        if not isinstance(item, dict):
+            continue
+        cleaned = dict(item)
+        cleaned["external_id"] = str(cleaned.get("external_id") or "").strip()[:100]
+        cleaned["media_title"] = str(cleaned.get("media_title") or "").strip()[:255]
+        cleaned["media_description"] = str(cleaned.get("media_description") or "").strip()[:5000]
+        cleaned["media_image"] = sanitize_image_url(cleaned.get("media_image") or "")
+        cleaned["genre"] = sanitize_genre_list(cleaned.get("genre") or [])
+        normalized.append(cleaned)
+    return normalized
+
+
 def search_media(query="", media_type="anime", genre=None):
     """
     Search with in-memory caching and resilient multi-provider fallbacks.
     Supports search by text query, genre filter, or both.
     Never crashes on API downtime; gracefully cascades to available sources.
     """
-    q = (query or "").strip().lower()
+    q = (query or "").strip().lower()[:MAX_QUERY_LENGTH]
     mtype = (media_type or "anime").strip().lower()
-    g = (genre or "").strip()
+    if mtype not in ("anime", "manga", "movie", "novel"):
+        mtype = "anime"
+    g = (genre or "").strip()[:MAX_GENRE_LENGTH]
     if g.lower() == "all":
         g = ""
 
@@ -519,14 +548,14 @@ def search_media(query="", media_type="anime", genre=None):
                 logger.warning("AniList search exception: %s", e)
 
             if not results and q:
-                logger.info("AniList returned 0 results for '%s', cascading to Kitsu...", q)
+                logger.info("AniList returned 0 results for query hash %s, cascading to Kitsu...", query_hash[:8])
                 try:
                     results = search_kitsu(q, mtype)
                 except Exception as e:
                     logger.warning("Kitsu search exception: %s", e)
 
             if not results and q:
-                logger.info("Kitsu returned 0 results for '%s', cascading to Jikan...", q)
+                logger.info("Kitsu returned 0 results for query hash %s, cascading to Jikan...", query_hash[:8])
                 try:
                     results = search_jikan(q, mtype)
                 except Exception as e:
@@ -539,13 +568,14 @@ def search_media(query="", media_type="anime", genre=None):
             results = search_open_library(q, genre=g)
 
     except Exception as e:
-        logger.error("Unexpected search error for %s '%s': %s", mtype, q, e, exc_info=True)
+        logger.error("Unexpected search error for %s: %s", mtype, e, exc_info=True)
 
     if not results:
         local_results = search_local_catalog(q, mtype, genre=g)
         if local_results:
             results = local_results
 
+    results = _normalize_search_results(results)
     ttl = 3600 if results else 60
     cache.set(cache_key, results, timeout=ttl)
     return results
