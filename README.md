@@ -1,99 +1,93 @@
 <div align="center">
+  <img src="static/images/renote_lotus_mascot_peeking.png" alt="ReNote mascot" width="88" />
 
-<img src="static/images/renote_lotus_mascot_peeking.png" alt="renote mascot" width="96" />
-
-# renote
-
-**A sleek, multi-media personal catalog & watchlist tracker for anime, manga, movies, and novels.**
-
-[![Python](https://img.shields.io/badge/Python-3.12%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
-[![Django](https://img.shields.io/badge/Django-5.2-092E20?style=flat-square&logo=django&logoColor=white)](https://www.djangoproject.com/)
-[![Database](https://img.shields.io/badge/Database-SQLite%20%7C%20PostgreSQL-336791?style=flat-square&logo=postgresql&logoColor=white)](https://www.postgresql.org/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-8b5cf6?style=flat-square)](LICENSE)
-
-[Features](#-features) • [Screenshots](#-screenshots) • [Quick Start](#-quick-start) • [Environment Config](#-environment-configuration) • [Testing](#-running-tests) • [Deployment](#-deployment) • [License](#-license)
-
+  <h1>ReNote</h1>
+  <p><strong>Your personal library for anime, manga, movies, and novels.</strong></p>
+  <p>Discover titles, organize your collection, and keep track of what you watch and read.</p>
 </div>
 
 ---
 
-## 📖 About
+## Contents
 
-**renote** is a fast, personal media-tracking web application built with Django. Inspired by the clean dark aesthetic and UX flow of [dango](https://github.com/serifpersia/dango), it brings anime, manga, movies, and novels together under one roof — letting you discover titles across multiple public metadata APIs, organize custom collections, log watch/read progress, rate favorites, and revisit your collection with zero clutter.
+- [Overview](#overview)
+- [Dashboard](#dashboard)
+- [Features](#features)
+- [Technology](#technology)
+- [Requirements](#requirements)
+- [Getting started](#getting-started)
+- [Configuration](#configuration)
+- [Project layout](#project-layout)
+- [Tests and checks](#tests-and-checks)
+- [Deployment](#deployment)
+- [Acknowledgments](#acknowledgments)
+- [License](#license)
 
----
+## Overview
 
-## 📸 Screenshots
+ReNote is a Django web application for keeping a personal catalog of entertainment. It brings anime, manga, films, television, and novels into one library, with tools to find titles, organize them, and record your progress and ratings.
 
-<div align="center">
+The interface draws inspiration from [Dango](https://github.com/serifpersia/dango), while ReNote provides its own multi-provider catalog search and library features.
 
-![renote Dashboard — Top Fav Highlights Carousel & Collection Switcher](docs/screenshots/dashboard.jpg)
+## Dashboard
 
-*Dashboard showcasing the Top Fav Highlights hero carousel, halftone-textured ambient backdrop, tilted 3D cover card, media-type switcher, and "Pick Up Where You Left Off" shelf.*
+The dashboard highlights a selected title, shows its details and personal rating, and provides shortcuts to your library and other sections.
 
-</div>
+![ReNote dashboard showing the highlights carousel, media selector, and library navigation](docs/screenshots/dashboard.png)
 
----
+## Features
 
-## ✨ Features
+### Discover titles
 
-### 🎬 Cinematic Dashboard & Highlights Carousel
-- **Top Fav Highlights:** Dynamic hero carousel spotlighting your highest-rated and favorite entries with halftone backdrop overlays, tilted cover cards, personal ratings, rewatch badges, and `Pause` / `Prev` / `Next` controls.
-- **Media-Type Switcher:** Instant switching across **Anime**, **Manga**, **Novels**, **TV & Movies**, and **All**.
-- **Pick Up Where You Left Off:** Quick-access collection shelf showing titles currently in progress.
+Search or browse titles by media type and genre. Catalog sources include:
 
-### 🔍 Multi-Provider Catalog Discovery
-- **Unified Add a Title Search:** Search or browse by genre across all four media types with resilient automatic fallbacks:
-  - **Anime & Manga:** [AniList GraphQL API](https://anilist.co/) primary search → [Kitsu](https://kitsu.io/) → [Jikan (MyAnimeList)](https://jikan.moe/) → local database catalog.
-  - **Movies:** [TMDB](https://www.themoviedb.org/) Discover (`/discover/movie`) & Search (`/search/movie`) when `TMDB_API_KEY` is configured, or seamless keyless fallback via IMDb public suggestions + AniList `MOVIE` catalog.
-  - **Novels:** [Open Library](https://openlibrary.org/) Subjects & Search endpoints.
-- **Progressive Pagination & Windowed Grid:** Loads results one bounded page at a time (driven by `hasNextPage` metadata, **Load more** controls, and scroll sentinel intersection), deduplicates titles across pages, caches pages safely, and uses row-based grid virtualization for large result sets.
-- **Live Detail Previews:** Inspect synopsis, cover art, genres, rating, and release year before saving to your library.
+- **Anime and manga:** AniList, Kitsu, and Jikan, with a local catalog fallback.
+- **Movies:** TMDB when `TMDB_API_KEY` is configured; otherwise, public IMDb suggestions and AniList movie results are available as fallbacks.
+- **Novels:** Open Library search and subject endpoints.
 
-### 📚 Personal Watchlist & Dango Filter Drawer
-- **Status Pills & Sorting:** Filter by `All`, `Watching`, `Completed`, `On-Hold`, `Dropped`, or `Planned`, and sort by `Recently Added`, `Rating (High–Low / Low–High)`, or `Name (A–Z / Z–A)`.
-- **Collapsible Advanced Filters Drawer:** Narrow down titles by **Type**, **Season**, **Release Year**, and clickable **Genre** pills with server-side pagination.
-- **Progress, Ratings & Undo:** Update status, star ratings (`1–5`), atomic rewatch counters, favorites, and personal notes with optimistic UI updates, rollback on error, and Undo toast actions.
+Search results include title details such as synopsis, cover art, genres, rating, and release year where provided by the catalog source. Long result lists load progressively and use a windowed grid to keep rendering efficient.
 
-### 📁 Custom Folders & Organization
-- **Custom Collections:** Create, rename, and delete custom folders alongside an automatic **Favorites** view.
-- **Batch Management:** Add multiple library titles to a folder at once or toggle **Edit Mode** to select and remove items in bulk.
+### Track your library
 
-### 🎲 Pick for Me & Global Command Palette
-- **Pick for Me Randomizer:** Let renote pick a random title from your collection filtered by media type, status, or genre when you can't decide what to watch or read next.
-- **Global `Ctrl+K` Command Palette:** Jump directly to Dashboard, Library, Folders, Add a Title, Pick for Me, Profile, or Settings from anywhere in the app.
+- Track titles as **Watching**, **Completed**, **On Hold**, **Dropped**, or **Planned**.
+- Record progress, personal ratings, favorites, notes, and rewatches.
+- Filter and sort your library by status, media type, season, release year, genre, rating, or title.
+- Continue from titles currently in progress.
 
-### 🛡️ Security, Performance & SEO Hardening
-- **Abuse & Rate Protection:** Cache-backed per-IP and per-user rate limiting on login, registration, password reset, search, and destructive endpoints.
-- **Input & Media Safety:** Unicode homoglyph/control-char normalization on usernames, SSRF-safe HTTP(S) image URL sanitization, masked operational logs, and IDOR checks on user folders and logs.
-- **Operations & Discoverability:** `/healthz/` uptime endpoint, `robots.txt`, dynamic `sitemap.xml`, Open Graph / `noindex` controls on private views, and WhiteNoise compressed manifest static assets.
+### Organize and explore
 
----
+- Create and manage custom folders and collections.
+- Add multiple titles to a folder or remove titles in bulk.
+- Use **Pick for Me** to choose a random title from your library using selected filters.
+- Open the command palette with `Ctrl+K` to navigate to common areas of the app.
 
-## 🧰 Tech Stack
+### Account and application safeguards
 
-| Layer | Technologies |
-| :--- | :--- |
-| **Backend** | Python 3.12+, Django 5.2.17, Gunicorn 26.2, WhiteNoise 6.12 |
-| **Database** | SQLite (default local dev) / PostgreSQL via `psycopg2-binary` & `dj-database-url` |
-| **Email** | Django Anymail 15.2 (Brevo / Resend HTTP APIs for cloud hosts) & standard SMTP |
-| **Catalog APIs** | AniList GraphQL, Kitsu API, Jikan v4, TMDB v3 (optional), IMDb suggestions, Open Library |
-| **Frontend** | Server-rendered Django Templates, Vanilla JS (ES6+, command palette, grid virtualization), Custom CSS |
+The project includes account protections and operational features such as rate limiting, input normalization, safe handling of external image URLs, health checks, and controls for indexing private pages. Refer to the application configuration for deployment-specific behavior.
 
----
+## Technology
 
-## 📋 Prerequisites
+| Area | Tools |
+| --- | --- |
+| Backend | Python 3.12+, Django 5.2 |
+| Database | SQLite for local development; PostgreSQL supported |
+| Frontend | Django templates, JavaScript, and custom CSS |
+| Static files | WhiteNoise |
+| Production server | Gunicorn |
+| Catalog sources | AniList, Kitsu, Jikan, TMDB, IMDb suggestions, Open Library |
+| Email | Django email backend, Anymail integrations, or SMTP |
 
-- **Python 3.12+** (tested on Python 3.12 – 3.14)
-- **pip** & **venv**
-- *(Optional)* PostgreSQL database for production deployment
-- *(Optional)* Free [TMDB v3 API Key](https://www.themoviedb.org/settings/api) for dedicated live-action movie search (works out of the box without one)
+## Requirements
 
----
+- Python 3.12 or newer
+- `pip` and Python `venv`
+- A TMDB API key is optional. Without one, the app uses its available fallback sources for movie discovery.
+- PostgreSQL is optional for local development and can be used for deployment.
 
-## 🚀 Quick Start
+## Getting started
 
 ### 1. Clone the repository
+
 ```bash
 git clone https://github.com/venzblanz/ReNote.git
 cd ReNote
@@ -101,131 +95,137 @@ cd ReNote
 
 ### 2. Create and activate a virtual environment
 
-**Windows (PowerShell):**
+**Windows PowerShell**
+
 ```powershell
-python -m venv vvv
-.\vvv\Scripts\Activate.ps1
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
 ```
 
-**macOS / Linux:**
+**macOS or Linux**
+
 ```bash
-python3 -m venv vvv
-source vvv/bin/activate
+python3 -m venv .venv
+source .venv/bin/activate
 ```
 
 ### 3. Install dependencies
+
 ```bash
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 ```
 
 ### 4. Configure environment variables
-Copy `.env.example` to `.env` and fill in your local values (SQLite and console email backend work automatically in `DEBUG=True`):
 
-**Windows (PowerShell):**
+Copy the example configuration:
+
+**Windows PowerShell**
+
 ```powershell
 Copy-Item .env.example .env
 ```
 
-**macOS / Linux:**
+**macOS or Linux**
+
 ```bash
 cp .env.example .env
 ```
 
-### 5. Run database migrations & collect static files
+SQLite and the development email backend can be used locally. Set any optional API keys or service credentials in `.env` as needed. Do not commit `.env` or other secrets.
+
+### 5. Apply migrations and start the server
+
 ```bash
 python manage.py migrate
-python manage.py collectstatic --no-input
-```
-
-### 6. Start the development server
-```bash
 python manage.py runserver
 ```
 
-Visit `http://127.0.0.1:8000` in your browser, create an account, and start building your collection.
+Open [http://127.0.0.1:8000](http://127.0.0.1:8000) to use the application.
 
----
+To build static assets for a production-style run:
 
-## ⚙️ Environment Configuration
+```bash
+python manage.py collectstatic --no-input
+```
 
-All settings are loaded from `.env` (or platform environment variables). See [`.env.example`](.env.example) for full comments.
+## Configuration
 
-| Variable | Default | Description |
-| :--- | :--- | :--- |
-| `SECRET_KEY` | *(required in prod)* | Django cryptographic secret key |
-| `DEBUG` | `True` | Set to `False` in production |
-| `ALLOWED_HOSTS` | `localhost,127.0.0.1` | Comma-separated exact hostnames |
-| `CSRF_TRUSTED_ORIGINS` | `http://localhost:8000,...` | Exact `https://` origins allowed for CSRF in production |
-| `TRUSTED_PROXY_COUNT` | `0` | Number of reverse proxies in front of Django (`1` on Render) |
-| `DATABASE_URL` | `sqlite:///db.sqlite3` | PostgreSQL connection URL or local SQLite fallback |
-| `TMDB_API_KEY` | *(optional)* | TMDB v3 API key for live-action movie discovery & search |
-| `RESEND_API_KEY` / `BREVO_API_KEY` / `SENDGRID_API_KEY` | *(optional)* | HTTP API email backend keys (recommended over SMTP on free cloud tiers) |
-| `DEFAULT_FROM_EMAIL` | `ReNote <noreply@renote.app>` | Sender address for password reset emails |
+Settings can be supplied through environment variables or a local `.env` file. See [`.env.example`](.env.example) for the full list and defaults.
 
----
+| Variable | Purpose |
+| --- | --- |
+| `SECRET_KEY` | Django signing and cryptographic key; set a strong, private value in production. |
+| `DEBUG` | Enables development diagnostics. Set to `False` in production. |
+| `ALLOWED_HOSTS` | Comma-separated hostnames served by Django. |
+| `CSRF_TRUSTED_ORIGINS` | Trusted origins for CSRF-protected requests. Use the exact production origins. |
+| `TRUSTED_PROXY_COUNT` | Number of trusted reverse proxies in front of the app. Configure for the hosting environment. |
+| `DATABASE_URL` | Optional database connection URL; SQLite is used for local development by default. |
+| `TMDB_API_KEY` | Optional key for TMDB movie discovery and search. |
+| `RESEND_API_KEY`, `BREVO_API_KEY`, `SENDGRID_API_KEY` | Optional email provider credentials. |
+| `DEFAULT_FROM_EMAIL` | Sender address for outgoing email. |
 
-## 📂 Project Structure
+Never commit real API keys, passwords, or production secrets.
+
+## Project layout
 
 ```text
 ReNote/
 ├── apps/
-│   ├── accounts/            # Custom User model & account management
-│   ├── home/                # Dashboard carousel, highlights, healthz, robots.txt, sitemap.xml
-│   ├── library/             # Multi-provider catalog search APIs, library filtering, folder views, tests
-│   ├── login/               # Authentication, rate-limited login & password reset flows
-│   ├── media_catalog/       # Canonical Media metadata model & catalog indexes
-│   ├── register/            # User registration, privacy & terms pages
-│   ├── user_library_log/    # UserLibraryLog, LibraryFolder, FolderItem models & indexes
-│   ├── user_profile/        # Avatar cache & profile views
-│   └── user_settings/       # Account preferences, password/email updates & DB sync utilities
+│   ├── accounts/          # User model and account management
+│   ├── home/              # Dashboard and public site endpoints
+│   ├── library/           # Catalog search, library filters, and folders
+│   ├── login/              # Login and password reset flows
+│   ├── media_catalog/     # Canonical media metadata
+│   ├── register/          # Registration and policy pages
+│   ├── user_library_log/  # User library and folder models
+│   ├── user_profile/      # Profile and avatar features
+│   └── user_settings/     # Account preferences and settings
 ├── docs/
-│   └── screenshots/         # README screenshots
-├── renote/                  # Django project settings, URLs, cache & security utilities
-├── static/                  # Source CSS, JS modules, mascot & UI images
-├── templates/               # Modular Django HTML templates
-├── build.sh                 # Production build script (pip + collectstatic + migrate)
-├── Procfile                 # Gunicorn production entrypoint
-├── requirements.txt         # Pinned Python dependencies
-├── LICENSE                  # MIT License
+│   └── screenshots/       # README screenshots
+├── renote/                # Django project configuration and URLs
+├── static/                # CSS, JavaScript, and images
+├── templates/             # Django templates
+├── build.sh               # Production build steps
+├── Procfile               # Production process declaration
+├── requirements.txt       # Python dependencies
+├── LICENSE                # MIT License
 └── manage.py
 ```
 
----
+## Tests and checks
 
-## 🧪 Running Tests
-
-`STORAGES["staticfiles"]` uses WhiteNoise's `CompressedManifestStaticFilesStorage`, so collect static assets before running the Django test suite:
+Run Django's system check and test suite with:
 
 ```bash
-python manage.py collectstatic --no-input
 python manage.py check
 python manage.py test --verbosity=2
 ```
 
----
+If static files use manifest storage, collect them before running checks that require the built static assets:
 
-## ☁️ Deployment
+```bash
+python manage.py collectstatic --no-input
+```
 
-ReNote includes [`build.sh`](build.sh) and [`Procfile`](Procfile) ready for PaaS deployments (such as **Render**):
+## Deployment
 
-- **Build Command:** `./build.sh` *(installs requirements, runs `collectstatic --no-input`, and applies migrations)*
-- **Start Command:** `gunicorn renote.wsgi:application` *(or use the [`Procfile`](Procfile) defaults)*
-- **Health Check Path:** `/healthz/`
-- **Production Checklist:**
-  1. Set `DEBUG=False` and provide a strong random `SECRET_KEY`.
-  2. Set `ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS` to your exact deployment domain(s).
-  3. Set `TRUSTED_PROXY_COUNT=1` behind Render's proxy so rate limits see real client IPs.
-  4. Configure an HTTPS email API key (`BREVO_API_KEY` or `RESEND_API_KEY`) if deploying on platforms that block outbound SMTP ports (`25`/`465`/`587`).
+The repository includes a `build.sh` script and `Procfile` for deployment to a compatible Python hosting service. Review both files and your provider's instructions before deployment.
 
----
+Typical production configuration includes:
 
-## 🙏 Acknowledgments
+- `DEBUG=False` and a strong, unique `SECRET_KEY`.
+- Exact values for `ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS`.
+- A production database configured through `DATABASE_URL`, if using PostgreSQL.
+- An email provider configured for account and password-reset messages.
+- The correct `TRUSTED_PROXY_COUNT` for the hosting provider's network setup.
+- A health-check path of `/healthz/`, if supported by the host.
 
-- Dashboard aesthetics, hero highlights carousel, and collapsible library filter layout inspired by **[dango](https://github.com/serifpersia/dango)** by [@serifpersia](https://github.com/serifpersia).
-- Metadata & discovery powered by [AniList](https://anilist.co/), [Kitsu](https://kitsu.io/), [Jikan](https://jikan.moe/), [TMDB](https://www.themoviedb.org/), and [Open Library](https://openlibrary.org/).
+Do not reuse development credentials or commit production secrets to the repository.
 
----
+## Acknowledgments
 
-## 📄 License
+ReNote's dashboard presentation and filter drawer were inspired by [Dango](https://github.com/serifpersia/dango). Catalog discovery is powered by public metadata sources including [AniList](https://anilist.co/), [Kitsu](https://kitsu.io/), [Jikan](https://jikan.moe/), [TMDB](https://www.themoviedb.org/), and [Open Library](https://openlibrary.org/).
 
-Distributed under the **MIT License**. See [`LICENSE`](LICENSE) for full details.
+## License
+
+ReNote is distributed under the MIT License. See [`LICENSE`](LICENSE) for the full license text.
