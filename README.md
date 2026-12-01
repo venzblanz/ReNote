@@ -34,7 +34,7 @@ _A personal media library for discovering and tracking anime, manga, movies, and
 
 The dashboard features a highlighted title, personal rating and progress details, media type navigation, and a shortcut to continue titles in progress.
 
-![ReNote dashboard showing the highlights carousel, media selector, and library navigation](docs/screenshots/dashboard.png)
+![ReNote dashboard showing the highlights carousel, media selector, and library navigation](docs/screenshots/dashboard.jpg)
 
 ---
 
