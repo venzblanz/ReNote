@@ -116,7 +116,7 @@
             <div class="result-card">
               <div class="cover" data-type="{{ item.media_type|default:media_type }}" title="View details for {{ item.media_title }}">
                 {% if item.media_image %}
-                  <img src="{{ item.media_image }}" alt="{{ item.media_title }}" loading="lazy">
+                  <img src="{{ item.media_image }}" alt="{{ item.media_title }}" loading="lazy" decoding="async" width="230" height="345">
                 {% else %}
                   <div class="cover-placeholder">{{ item.media_title }}</div>
                 {% endif %}

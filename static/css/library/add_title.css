@@ -470,6 +470,21 @@
   pointer-events: none;
 }
 
+.results-grid.is-virtualized {
+  display: block;
+  position: relative;
+  contain: layout style;
+}
+
+.results-virtual-row {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: grid;
+  contain: strict;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .result-card,
   .catalog-load-more-btn,

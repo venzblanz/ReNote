@@ -4,7 +4,7 @@
     <div class="header-left">
       <a href="{% url 'home:home' %}" class="dash-brand-block" title="renote Home">
         <div class="brand-logo-wrap">
-          <img src="{% static 'images/renote_lotus_mascot_peeking.png' %}" alt="renote" class="brand-mascot-peeking" width="66" height="56">
+          <img src="{% static 'images/renote_lotus_mascot_peeking.png' %}" alt="renote" class="brand-mascot-peeking" width="66" height="56" decoding="async">
         </div>
         <span class="brand-name">renote</span>
       </a>
@@ -48,7 +48,7 @@
       <div class="profile-menu" id="profileMenu">
         <button type="button" class="user-profile-pill" id="profileTrigger" aria-haspopup="true" aria-expanded="false" aria-label="Account menu">
           <div class="avatar-ring-sm">
-            <img src="{% static 'images/avatars/' %}{{ user_avatar|default:'202156.png' }}" alt="{{ user.username }}" class="pill-avatar" onerror="this.onerror=null; this.src='{% static 'images/avatars/202156.png' %}';">
+            <img src="{% static 'images/avatars/' %}{{ user_avatar|default:'202156.png' }}" alt="{{ user.username }}" class="pill-avatar" decoding="async" onerror="this.onerror=null; this.src='{% static 'images/avatars/202156.png' %}';">
           </div>
           <span class="pill-username">{{ user.username|default:"Default" }}</span>
           <svg class="chevron-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m6 9 6 6 6-6"/></svg>
@@ -137,15 +137,23 @@
 (function() {
   var header = document.getElementById('dashHeader');
   if (!header) return;
-  function checkHeaderScroll() {
-    if (window.scrollY > 15) {
-      header.classList.add('scrolled');
-    } else {
-      header.classList.remove('scrolled');
+  var wasScrolled = null;
+  var ticking = false;
+  function updateHeaderScroll() {
+    ticking = false;
+    var isScrolled = (window.scrollY || window.pageYOffset || 0) > 15;
+    if (isScrolled !== wasScrolled) {
+      wasScrolled = isScrolled;
+      header.classList.toggle('scrolled', isScrolled);
     }
   }
-  window.addEventListener('scroll', checkHeaderScroll, { passive: true });
-  checkHeaderScroll();
+  window.addEventListener('scroll', function() {
+    if (!ticking) {
+      ticking = true;
+      window.requestAnimationFrame(updateHeaderScroll);
+    }
+  }, { passive: true });
+  updateHeaderScroll();
 })();
 </script>
 <script src="{% static 'js/shared/ux.js' %}" defer></script>

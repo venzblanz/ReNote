@@ -9,6 +9,12 @@ document.addEventListener('DOMContentLoaded', () => {
   // ---------------------------------------------------------------------------
   function openModal(modalEl) {
     if (!modalEl) return;
+    modalEl.querySelectorAll('img[data-src]').forEach((img) => {
+      if (!img.getAttribute('src')) {
+        img.src = img.dataset.src;
+      }
+      img.removeAttribute('data-src');
+    });
     modalEl.removeAttribute('hidden');
     document.body.classList.add('modal-open');
     const firstInput = modalEl.querySelector('input:not([type="hidden"]), textarea');

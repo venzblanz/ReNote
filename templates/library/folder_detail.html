@@ -228,7 +228,7 @@
 
           <a href="{% url 'library:detail' item.library_log.media.id %}?back={{ request.path }}" class="cover card-cover-link" title="View details for {{ item.library_log.media.media_title }}">
             {% if item.library_log.media.media_image %}
-              <img src="{{ item.library_log.media.media_image }}" alt="{{ item.library_log.media.media_title }}" loading="lazy" onerror="this.onerror=null; this.src='{% static 'images/hero_character_purple.jpg' %}';">
+              <img src="{{ item.library_log.media.media_image }}" alt="{{ item.library_log.media.media_title }}" loading="lazy" decoding="async" width="180" height="270" onerror="this.onerror=null; this.src='{% static 'images/hero_character_purple.jpg' %}';">
             {% else %}
               <div class="cover-placeholder">{{ item.library_log.media.media_title }}</div>
             {% endif %}
@@ -330,7 +330,7 @@
               </span>
               <div class="available-thumb">
                 {% if log.media.media_image %}
-                  <img src="{{ log.media.media_image }}" alt="{{ log.media.media_title }}" loading="lazy" onerror="this.onerror=null; this.src='{% static 'images/hero_character_purple.jpg' %}';">
+                  <img data-src="{{ log.media.media_image }}" alt="{{ log.media.media_title }}" loading="lazy" decoding="async" width="44" height="62" onerror="this.onerror=null; this.src='{% static 'images/hero_character_purple.jpg' %}';">
                 {% else %}
                   <div class="preview-placeholder">★</div>
                 {% endif %}

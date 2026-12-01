@@ -23,6 +23,7 @@
 
   const VIRTUALIZE_THRESHOLD = 60;
   const OVERSCAN_ROWS = 3;
+  const HYSTERESIS_MARGIN = 1;
 
   let mediaGenres = {};
   if (mediaGenresDataEl) {
@@ -52,17 +53,24 @@
     generation: 0,
     renderedStart: -1,
     renderedEnd: -1,
+    renderedStartRow: -1,
+    renderedEndRow: -1,
+    renderedTotalRows: 0,
+    gridTopDoc: 0,
+    lastGridWidth: 0,
     colCount: 4,
+    colGap: 20,
     rowHeight: 460,
     rowGap: 20,
+    isMeasured: false,
   };
 
+  const mountedCards = new Map(); // index -> HTMLElement
+  const mountedRows = new Map(); // rowIndex -> HTMLElement
   let debounceTimer = null;
   let activeAbortController = null;
   let appendAbortController = null;
   let gridEl = null;
-  let topSpacerEl = null;
-  let bottomSpacerEl = null;
   let footerEl = null;
   let statusTextEl = null;
   let loadMoreBtnEl = null;
@@ -179,7 +187,7 @@
     const safeImg = safeImageUrl(item.media_image);
 
     const coverHtml = safeImg
-      ? `<img src="${escapeHtml(safeImg)}" alt="${escapedTitle}" loading="lazy">`
+      ? `<img src="${escapeHtml(safeImg)}" alt="${escapedTitle}" loading="lazy" decoding="async" width="230" height="345">`
       : `<div class="cover-placeholder">${escapedTitle}</div>`;
 
     const genreInputs = (item.genre || [])
@@ -241,9 +249,16 @@
       resizeObserver.disconnect();
       resizeObserver = null;
     }
+    mountedRows.clear();
+    mountedCards.clear();
+    state.renderedStart = -1;
+    state.renderedEnd = -1;
+    state.renderedStartRow = -1;
+    state.renderedEndRow = -1;
+    state.renderedTotalRows = 0;
+    state.isMeasured = false;
+    state.gridTopDoc = 0;
     gridEl = null;
-    topSpacerEl = null;
-    bottomSpacerEl = null;
     footerEl = null;
     statusTextEl = null;
     loadMoreBtnEl = null;
@@ -263,21 +278,6 @@
     gridEl = document.createElement('div');
     gridEl.className = 'results-grid';
     gridEl.id = 'catalogResultsGrid';
-
-    topSpacerEl = document.createElement('div');
-    topSpacerEl.className = 'virtual-grid-spacer';
-    topSpacerEl.dataset.spacer = 'top';
-    topSpacerEl.setAttribute('aria-hidden', 'true');
-    topSpacerEl.hidden = true;
-
-    bottomSpacerEl = document.createElement('div');
-    bottomSpacerEl.className = 'virtual-grid-spacer';
-    bottomSpacerEl.dataset.spacer = 'bottom';
-    bottomSpacerEl.setAttribute('aria-hidden', 'true');
-    bottomSpacerEl.hidden = true;
-
-    gridEl.appendChild(topSpacerEl);
-    gridEl.appendChild(bottomSpacerEl);
 
     footerEl = document.createElement('div');
     footerEl.className = 'catalog-results-footer';
@@ -342,9 +342,14 @@
     }
 
     if ('ResizeObserver' in window) {
-      resizeObserver = new ResizeObserver(() => {
-        if (state.items.length > VIRTUALIZE_THRESHOLD) {
-          scheduleVirtualRender(true);
+      state.lastGridWidth = gridEl.clientWidth || 0;
+      resizeObserver = new ResizeObserver((entries) => {
+        const w = entries[0] ? Math.round(entries[0].contentRect.width) : (gridEl ? gridEl.clientWidth : 0);
+        if (w > 0 && w !== state.lastGridWidth) {
+          state.lastGridWidth = w;
+          if (state.items.length > VIRTUALIZE_THRESHOLD) {
+            scheduleVirtualRender(true);
+          }
         }
       });
       resizeObserver.observe(gridEl);
@@ -409,7 +414,29 @@
   }
 
   function measureGridGeometry() {
-    if (!gridEl || !gridEl.isConnected) return;
+    if (!gridEl || !gridEl.isConnected || state.items.length === 0) return;
+
+    gridEl.classList.remove('is-virtualized');
+    gridEl.style.height = '';
+
+    let sampleCard = null;
+    for (const child of gridEl.children) {
+      if (child.classList.contains('result-card') && !child.classList.contains('skeleton-card')) {
+        sampleCard = child;
+        break;
+      }
+    }
+    let tempSeed = null;
+    if (!sampleCard) {
+      tempSeed = buildCardElement(state.items[0], 0, getCsrfToken(), true);
+      gridEl.appendChild(tempSeed);
+      sampleCard = tempSeed;
+    }
+
+    const gridRect = gridEl.getBoundingClientRect();
+    state.gridTopDoc = gridRect.top + (window.scrollY || window.pageYOffset || 0);
+    state.lastGridWidth = Math.round(gridRect.width) || state.lastGridWidth;
+
     const style = window.getComputedStyle(gridEl);
     const cols = (style.gridTemplateColumns || '')
       .split(' ')
@@ -419,17 +446,48 @@
       state.colCount = cols;
     }
 
+    const colGap = parseFloat(style.columnGap || style.gap || '20');
+    if (Number.isFinite(colGap) && colGap >= 0) {
+      state.colGap = colGap;
+    }
+
     const rowGap = parseFloat(style.rowGap || style.gap || '20');
     if (Number.isFinite(rowGap) && rowGap >= 0) {
       state.rowGap = rowGap;
     }
 
-    const sampleCard = gridEl.querySelector('.result-card:not(.skeleton-card)');
     if (sampleCard) {
       const h = sampleCard.getBoundingClientRect().height;
-      if (Number.isFinite(h) && h > 100) {
+      if (Number.isFinite(h) && h > 180) {
         state.rowHeight = h;
       }
+    }
+
+    if (tempSeed) {
+      tempSeed.remove();
+    }
+    state.isMeasured = true;
+  }
+
+  function clearMountedCards() {
+    for (const rowEl of mountedRows.values()) {
+      rowEl.remove();
+    }
+    mountedRows.clear();
+    for (const card of mountedCards.values()) {
+      card.remove();
+    }
+    mountedCards.clear();
+    state.renderedStart = -1;
+    state.renderedEnd = -1;
+    state.renderedStartRow = -1;
+    state.renderedEndRow = -1;
+    state.renderedTotalRows = 0;
+    state.isMeasured = false;
+    if (gridEl) {
+      gridEl.textContent = '';
+      gridEl.classList.remove('is-virtualized');
+      gridEl.style.height = '';
     }
   }
 
@@ -441,114 +499,156 @@
     if (total === 0) return;
 
     if (total <= VIRTUALIZE_THRESHOLD) {
-      topSpacerEl.hidden = true;
-      topSpacerEl.style.height = '0px';
-      bottomSpacerEl.hidden = true;
-      bottomSpacerEl.style.height = '0px';
+      if (
+        gridEl.classList.contains('is-virtualized') ||
+        mountedRows.size > 0 ||
+        mountedCards.size > total ||
+        state.renderedStart > 0
+      ) {
+        clearMountedCards();
+      }
 
-      const prevRenderedCount = Math.max(0, state.renderedEnd);
-      if (forceMeasure || state.renderedStart !== 0 || prevRenderedCount > total) {
-        gridEl.innerHTML = '';
-        gridEl.appendChild(topSpacerEl);
-        const frag = document.createDocumentFragment();
-        for (let i = 0; i < total; i++) {
-          frag.appendChild(buildCardElement(state.items[i], i, csrfToken, i < state.renderedEnd));
+      const frag = document.createDocumentFragment();
+      for (let i = 0; i < total; i++) {
+        if (!mountedCards.has(i)) {
+          const card = buildCardElement(state.items[i], i, csrfToken, i < state.renderedEnd);
+          mountedCards.set(i, card);
+          frag.appendChild(card);
         }
+      }
+      if (frag.childNodes.length > 0) {
         gridEl.appendChild(frag);
-        gridEl.appendChild(bottomSpacerEl);
-      } else if (prevRenderedCount < total) {
-        const frag = document.createDocumentFragment();
-        for (let i = prevRenderedCount; i < total; i++) {
-          frag.appendChild(buildCardElement(state.items[i], i, csrfToken, false));
-        }
-        gridEl.insertBefore(frag, bottomSpacerEl);
       }
       state.renderedStart = 0;
       state.renderedEnd = total;
+      state.renderedStartRow = -1;
+      state.renderedEndRow = -1;
+      state.renderedTotalRows = 0;
       return;
     }
 
-    // Ensure at least one card is measured before sizing spacers accurately
-    if (forceMeasure || !gridEl.querySelector('.result-card:not(.skeleton-card)')) {
-      if (!gridEl.querySelector('.result-card:not(.skeleton-card)')) {
-        gridEl.insertBefore(buildCardElement(state.items[0], 0, csrfToken, true), bottomSpacerEl);
-      }
+    const enteringVirtualized = !gridEl.classList.contains('is-virtualized');
+    const needsMeasure = forceMeasure || enteringVirtualized || !state.isMeasured || state.gridTopDoc === 0;
+    if (needsMeasure) {
+      clearMountedCards();
       measureGridGeometry();
     }
+
+    gridEl.classList.add('is-virtualized');
 
     const cols = Math.max(1, state.colCount);
     const totalRows = Math.ceil(total / cols);
     const stride = state.rowHeight + state.rowGap;
+    const totalHeight = Math.max(0, totalRows * state.rowHeight + Math.max(0, totalRows - 1) * state.rowGap);
 
-    const gridTop = gridEl.getBoundingClientRect().top;
-    const viewportHeight = window.innerHeight || 800;
-
-    // Determine visible rows relative to the top of the grid
-    const visibleTopPx = Math.max(0, -gridTop);
-    const visibleBottomPx = Math.max(0, viewportHeight - gridTop);
-
-    let startRow = Math.max(0, Math.floor(visibleTopPx / stride) - OVERSCAN_ROWS);
-    let endRow = Math.min(totalRows, Math.ceil(visibleBottomPx / stride) + OVERSCAN_ROWS);
-
-    if (endRow <= startRow) {
-      endRow = Math.min(totalRows, startRow + OVERSCAN_ROWS * 2 + 1);
+    if (needsMeasure || totalRows !== state.renderedTotalRows || !gridEl.style.height) {
+      gridEl.style.height = `${Math.round(totalHeight)}px`;
     }
+
+    const scrollY = window.scrollY || window.pageYOffset || 0;
+    const viewportHeight = window.innerHeight || 800;
+    const visibleTopPx = Math.max(0, scrollY - state.gridTopDoc);
+    const visibleBottomPx = Math.max(0, scrollY + viewportHeight - state.gridTopDoc);
+
+    const visibleStartRow = Math.max(0, Math.floor(visibleTopPx / stride));
+    const visibleEndRow = Math.min(totalRows, Math.ceil(visibleBottomPx / stride));
 
     // Preserve focused card's row during keyboard Tab navigation
     const activeCard = document.activeElement && document.activeElement.closest
       ? document.activeElement.closest('.result-card[data-item-index]')
       : null;
-    let focusSelectorInfo = null;
+    let focusedRow = -1;
     if (activeCard && gridEl.contains(activeCard)) {
       const activeIdx = parseInt(activeCard.dataset.itemIndex || '-1', 10);
       if (activeIdx >= 0 && activeIdx < total) {
-        const focusedRow = Math.floor(activeIdx / cols);
-        startRow = Math.min(startRow, focusedRow);
-        endRow = Math.max(endRow, focusedRow + 1);
-        const cls = document.activeElement.className;
-        focusSelectorInfo = { index: activeIdx, isBtn: document.activeElement.matches('button'), cls };
+        focusedRow = Math.floor(activeIdx / cols);
       }
+    }
+    const activeOutsideMounted = focusedRow >= 0 && !mountedRows.has(focusedRow);
+
+    if (
+      !needsMeasure &&
+      !activeOutsideMounted &&
+      state.renderedTotalRows === totalRows &&
+      state.renderedStartRow >= 0 &&
+      visibleStartRow >= (state.renderedStartRow === 0 ? 0 : state.renderedStartRow + HYSTERESIS_MARGIN) &&
+      visibleEndRow <= (state.renderedEndRow === totalRows ? totalRows : state.renderedEndRow - HYSTERESIS_MARGIN)
+    ) {
+      return;
+    }
+
+    let startRow = Math.max(0, visibleStartRow - OVERSCAN_ROWS);
+    let endRow = Math.min(totalRows, visibleEndRow + OVERSCAN_ROWS);
+
+    if (endRow <= startRow) {
+      endRow = Math.min(totalRows, startRow + OVERSCAN_ROWS * 2 + 1);
     }
 
     const startIdx = startRow * cols;
     const endIdx = Math.min(total, endRow * cols);
 
-    const topHeight = startRow * stride;
-    const bottomHeight = Math.max(0, (totalRows - endRow) * stride);
-
-    topSpacerEl.hidden = topHeight <= 0;
-    topSpacerEl.style.height = `${Math.round(topHeight)}px`;
-    bottomSpacerEl.hidden = bottomHeight <= 0;
-    bottomSpacerEl.style.height = `${Math.round(bottomHeight)}px`;
-
-    if (!forceMeasure && startIdx === state.renderedStart && endIdx === state.renderedEnd) {
+    if (!needsMeasure && state.renderedTotalRows === totalRows && startIdx === state.renderedStart && endIdx === state.renderedEnd) {
       return;
     }
 
-    const frag = document.createDocumentFragment();
-    for (let i = startIdx; i < endIdx; i++) {
-      frag.appendChild(buildCardElement(state.items[i], i, csrfToken, true));
+    // Remove out-of-window rows while keeping focused row alive
+    for (const [r, rowEl] of mountedRows.entries()) {
+      if (r < startRow || r >= endRow) {
+        if (r === focusedRow) continue;
+        for (const card of rowEl.children) {
+          const idx = parseInt(card.dataset.itemIndex || '-1', 10);
+          if (idx >= 0) mountedCards.delete(idx);
+        }
+        rowEl.remove();
+        mountedRows.delete(r);
+      }
     }
 
-    gridEl.innerHTML = '';
-    gridEl.appendChild(topSpacerEl);
-    gridEl.appendChild(frag);
-    gridEl.appendChild(bottomSpacerEl);
+    let anchor = null;
+    if (focusedRow >= endRow && mountedRows.has(focusedRow)) {
+      anchor = mountedRows.get(focusedRow);
+    }
+
+    // Incrementally mount missing rows (or extend partial last row) in ascending DOM order
+    for (let r = endRow - 1; r >= startRow; r--) {
+      const rowFirstIdx = r * cols;
+      const rowLastIdx = Math.min(total, (r + 1) * cols);
+      let rowEl = mountedRows.get(r);
+      if (!rowEl) {
+        rowEl = document.createElement('div');
+        rowEl.className = 'results-virtual-row';
+        rowEl.dataset.rowIndex = String(r);
+        rowEl.style.transform = `translateY(${Math.round(r * stride)}px)`;
+        rowEl.style.height = `${Math.round(state.rowHeight)}px`;
+        rowEl.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+        rowEl.style.columnGap = `${state.colGap}px`;
+        const rowFrag = document.createDocumentFragment();
+        for (let idx = rowFirstIdx; idx < rowLastIdx; idx++) {
+          const card = buildCardElement(state.items[idx], idx, csrfToken, true);
+          mountedCards.set(idx, card);
+          rowFrag.appendChild(card);
+        }
+        rowEl.appendChild(rowFrag);
+        mountedRows.set(r, rowEl);
+        gridEl.insertBefore(rowEl, anchor);
+      } else {
+        const expectedCount = rowLastIdx - rowFirstIdx;
+        if (rowEl.childElementCount < expectedCount) {
+          for (let idx = rowFirstIdx + rowEl.childElementCount; idx < rowLastIdx; idx++) {
+            const card = buildCardElement(state.items[idx], idx, csrfToken, true);
+            mountedCards.set(idx, card);
+            rowEl.appendChild(card);
+          }
+        }
+      }
+      anchor = rowEl;
+    }
 
     state.renderedStart = startIdx;
     state.renderedEnd = endIdx;
-
-    if (focusSelectorInfo) {
-      const targetCard = gridEl.querySelector(`.result-card[data-item-index="${focusSelectorInfo.index}"]`);
-      if (targetCard) {
-        const focusEl = focusSelectorInfo.isBtn
-          ? targetCard.querySelector('.btn-add')
-          : targetCard.querySelector('.js-preview-trigger');
-        if (focusEl && focusEl !== document.activeElement && typeof focusEl.focus === 'function') {
-          focusEl.focus({ preventScroll: true });
-        }
-      }
-    }
+    state.renderedStartRow = startRow;
+    state.renderedEndRow = endRow;
+    state.renderedTotalRows = totalRows;
   }
 
   function scheduleVirtualRender(forceMeasure = false) {
@@ -885,7 +985,7 @@
 
       state.isLoadingMore = false;
       ensureShellMounted();
-      renderResultsWindow(newlyAdded > 0);
+      renderResultsWindow(false);
       updateFooterUI(null);
 
       // If every title on this page was already seen and more pages exist, advance once cleanly
