@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="static/images/renote_lotus_mascot_peeking.png" alt="ReNote mascot" width="88" />
+  <img src="static/images/renote_lotus_mascot_peeking.png" alt="ReNote mascot" width="144" />
 
   <h1>ReNote</h1>
   <p><strong>Your personal library for anime, manga, movies, and novels.</strong></p>
