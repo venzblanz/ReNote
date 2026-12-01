@@ -7,10 +7,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{{ media.media_title }} - renote</title>
-  {% include 'shared/seo_meta.html' with meta_title=media.media_title|add:" - renote" meta_description=media.media_description|truncatewords:25 meta_image=safe_media_image og_type="video.other" %}
-  <link rel="stylesheet" href="{% static 'css/shared/base.css' %}?v={% now 'U' %}">
+  {% include 'shared/seo_meta.html' with meta_title=media.media_title|add:" - renote" meta_description=media.media_description|truncatewords:25 meta_image=safe_media_image og_type="video.other" noindex=True %}
+  <link rel="stylesheet" href="{% static 'css/shared/base.css' %}">
   <link rel="stylesheet" href="{% static 'css/library/library.css' %}">
-  <link rel="stylesheet" href="{% static 'css/library/media_detail.css' %}?v={% now 'U' %}">
+  <link rel="stylesheet" href="{% static 'css/library/media_detail.css' %}">
 </head>
 <body class="detail-page-wrapper">
 
@@ -199,9 +199,9 @@
 
 </main>
 
-<script src="{% static 'js/library/library.js' %}?v={% now 'U' %}"></script>
+<script src="{% static 'js/library/library.js' %}"></script>
 
-<script src="{% static 'js/library/media_detail.js' %}?v={% now 'U' %}"></script>
+<script src="{% static 'js/library/media_detail.js' %}"></script>
 
 {% include 'shared/mobile_nav.html' with active_nav='library' %}
 

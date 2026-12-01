@@ -2,15 +2,20 @@
 <meta name="description" content="{{ meta_description|default:'renote is your personal media tracking library across anime, manga, movies, and novels. Log progress, rate titles, curate collections, and discover your next binge.' }}">
 <meta name="theme-color" content="#0d0c14">
 <meta name="robots" content="{% if noindex %}noindex, nofollow{% else %}index, follow{% endif %}">
+{% if not noindex %}
+<link rel="canonical" href="{{ request.scheme }}://{{ request.get_host }}{{ canonical_path|default:request.path }}">
+{% endif %}
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="renote">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta property="og:type" content="{{ og_type|default:'website' }}">
+<meta property="og:locale" content="en_US">
 <meta property="og:site_name" content="renote">
-<meta property="og:url" content="{{ request.build_absolute_uri }}">
+<meta property="og:url" content="{{ request.scheme }}://{{ request.get_host }}{{ canonical_path|default:request.path }}">
 <meta property="og:title" content="{{ meta_title|default:'renote - Track Everything You Watch, Read & Rewatch' }}">
 <meta property="og:description" content="{{ meta_description|default:'Your personal media tracking library across anime, manga, movies, and novels. Log progress, curate collections, and discover your next binge.' }}">
 <meta property="og:image" content="{% if meta_image %}{{ meta_image }}{% else %}{{ request.scheme }}://{{ request.get_host }}{% static 'images/renote_lotus_tab.png' %}{% endif %}">
+<meta property="og:image:alt" content="{{ meta_title|default:'renote - Personal Media Library Tracker' }}">
 <meta name="twitter:card" content="{% if meta_image %}summary_large_image{% else %}summary{% endif %}">
 <meta name="twitter:title" content="{{ meta_title|default:'renote - Track Everything You Watch, Read & Rewatch' }}">
 <meta name="twitter:description" content="{{ meta_description|default:'Your personal media tracking library across anime, manga, movies, and novels. Log progress, curate collections, and discover your next binge.' }}">

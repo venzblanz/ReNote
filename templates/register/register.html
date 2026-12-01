@@ -8,6 +8,22 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>renote - Create your account</title>
   {% include 'shared/seo_meta.html' with meta_title="Create an account - renote" meta_description="Start tracking everything you watch, read, and rewatch in one beautiful place." %}
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "renote",
+    "applicationCategory": "EntertainmentApplication",
+    "operatingSystem": "Web",
+    "description": "Personal media tracking library for anime, manga, movies, and novels.",
+    "url": "{{ request.scheme }}://{{ request.get_host }}/",
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "USD"
+    }
+  }
+  </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:ital,wght@0,300..800;1,300..800&display=swap" rel="stylesheet">

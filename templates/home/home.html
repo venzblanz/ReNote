@@ -7,12 +7,12 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>renote - Media Dashboard</title>
-  {% include 'shared/seo_meta.html' with meta_title="renote - Media Tracker" meta_description="Track everything you watch, read, and rewatch - all in one celestial dark dashboard." %}
+  {% include 'shared/seo_meta.html' with meta_title="renote - Media Tracker" meta_description="Track everything you watch, read, and rewatch - all in one celestial dark dashboard." noindex=True %}
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:ital,wght@0,300..800;1,300..800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="{% static 'css/shared/base.css' %}?v={% now 'U' %}">
-  <link rel="stylesheet" href="{% static 'css/home/home.css' %}?v={% now 'U' %}">
+  <link rel="stylesheet" href="{% static 'css/shared/base.css' %}">
+  <link rel="stylesheet" href="{% static 'css/home/home.css' %}">
 </head>
 <body class="dash-body">
 
@@ -215,7 +215,7 @@
               <div class="media-card" data-type="{{ log.media.media_type|lower }}" data-detail-url="{% url 'library:detail' log.media.id %}">
                 <a href="{% url 'library:detail' log.media.id %}" class="cover card-cover-link" title="View details for {{ log.media.media_title }}">
                   {% if log.safe_image %}
-                    <img src="{{ log.safe_image }}" alt="{{ log.media.media_title }}" onerror="this.onerror=null; this.src='{% static 'images/hero_character_purple.jpg' %}';">
+                    <img src="{{ log.safe_image }}" alt="{{ log.media.media_title }}" loading="lazy" decoding="async" onerror="this.onerror=null; this.src='{% static 'images/hero_character_purple.jpg' %}';">
                   {% else %}
                     <div class="cover-placeholder">{{ log.media.media_title }}</div>
                   {% endif %}
@@ -406,7 +406,9 @@
 </div>
 
 {{ top_favorites_data|json_script:"topFavoritesData" }}
-<script src="{% static 'js/home/home.js' %}?v={% now 'U' %}"></script>
+{{ picker_items_data|json_script:"pickerLibraryData" }}
+{{ home_counts|json_script:"homeCountsData" }}
+<script src="{% static 'js/home/home.js' %}"></script>
 
 {% include 'shared/mobile_nav.html' with active_nav='home' %}
 
