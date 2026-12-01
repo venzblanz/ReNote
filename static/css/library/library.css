@@ -894,3 +894,115 @@
   border: 1px solid rgba(255, 255, 255, 0.07);
   width: fit-content;
 }
+
+.library-pagination-row {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  margin: 28px 0 12px;
+}
+
+.library-pagination-row[hidden] {
+  display: none;
+}
+
+.library-count-summary {
+  font-size: 0.8125rem;
+  color: var(--dim);
+}
+
+.btn-load-more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 22px;
+  border-radius: 8px;
+  border: 1px solid rgba(168, 85, 247, 0.42);
+  background: rgba(168, 85, 247, 0.14);
+  color: #f3e8ff;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--t-micro) var(--ease), border-color var(--t-micro) var(--ease), transform var(--t-micro) var(--ease);
+}
+
+.btn-load-more:hover:not(:disabled) {
+  background: rgba(168, 85, 247, 0.28);
+  border-color: var(--p-400);
+  transform: translateY(-1px);
+}
+
+.btn-load-more:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.btn-load-more[hidden] {
+  display: none;
+}
+
+.library-error-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 18px;
+  padding: 12px 16px;
+  border-radius: 10px;
+  border: 1px solid rgba(252, 129, 129, 0.35);
+  background: rgba(252, 129, 129, 0.08);
+  color: #fecaca;
+  font-size: 0.875rem;
+}
+
+.library-error-banner[hidden] {
+  display: none;
+}
+
+.btn-retry-inline {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 6px;
+  border: 1px solid rgba(252, 129, 129, 0.45);
+  background: rgba(239, 68, 68, 0.18);
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-retry-inline:hover {
+  background: rgba(239, 68, 68, 0.32);
+}
+
+.library-skeleton-card {
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.025);
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.library-skeleton-cover {
+  aspect-ratio: 2 / 3;
+  width: 100%;
+  border-radius: 10px;
+  background: linear-gradient(110deg, rgba(255, 255, 255, 0.04) 25%, rgba(168, 85, 247, 0.12) 50%, rgba(255, 255, 255, 0.04) 75%);
+  background-size: 200% 100%;
+  animation: shimmer-sweep 1.4s ease-in-out infinite;
+}
+
+.library-skeleton-line {
+  height: 12px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.library-skeleton-line.short {
+  width: 60%;
+}

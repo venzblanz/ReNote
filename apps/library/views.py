@@ -1,6 +1,7 @@
 from datetime import datetime
 from urllib.parse import urlencode, urlparse
 import json
+import logging
 import math
 import uuid
 
@@ -10,11 +11,15 @@ from django.contrib import messages
 from django.http import JsonResponse
 from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
-from django.db.models import Count, Prefetch, Subquery, Case, When, Value, IntegerField
+from django.db import IntegrityError, transaction
+from django.db.models import Count, F, Prefetch, Subquery, Case, When, Value, IntegerField
+from django.db.models.functions import Greatest, Least
 from apps.media_catalog.models import Media
 from apps.user_library_log.models import UserLibraryLog, LibraryFolder, FolderItem
 from renote.security import clamp_int, is_rate_limited, sanitize_genre_list, sanitize_image_url
-from .api import search_media
+from .api import search_media_page
+
+logger = logging.getLogger(__name__)
 
 ALLOWED_MEDIA_TYPES = {'anime', 'manga', 'movie', 'novel'}
 ALLOWED_STATUSES = {
@@ -25,6 +30,13 @@ MAX_REWATCH_COUNT = 10000
 MAX_NOTE_LENGTH = 5000
 MAX_CUSTOM_FOLDERS = 100
 MAX_BATCH_IDS = 200
+LIBRARY_PAGE_SIZE = 24
+SEASON_MONTHS = {
+    'winter': (1, 2, 3),
+    'spring': (4, 5, 6),
+    'summer': (7, 8, 9),
+    'fall': (10, 11, 12),
+}
 
 MEDIA_GENRES = {
     'all': [
@@ -55,18 +67,183 @@ MEDIA_GENRES = {
 
 @login_required
 def library_view(request):
-    logs = (
-        UserLibraryLog.objects
-        .filter(user=request.user)
-        .select_related('media')
-        .order_by('-date_added')
+    status_filter = (request.GET.get('status') or 'all').strip().lower()
+    type_filter = (request.GET.get('type') or request.GET.get('tab') or 'all').strip().lower()
+    season_filter = (request.GET.get('season') or 'all').strip().lower()
+    year_filter = (request.GET.get('year') or 'all').strip().lower()
+    sort_by = (request.GET.get('sort') or 'last_added').strip().lower()
+    query_filter = (request.GET.get('q') or '').strip()[:120]
+    genres_raw = (request.GET.get('genres') or '').strip()
+    selected_genres = [g.strip().lower() for g in genres_raw.split(',') if g.strip()][:15]
+    page = clamp_int(request.GET.get('page', 1), 1, 10000, default=1)
+
+    qs = UserLibraryLog.objects.filter(user=request.user).select_related('media')
+    has_filters = False
+
+    if status_filter == 'in_progress':
+        qs = qs.filter(status__in=('watching', 'reading', 'in_progress'))
+        has_filters = True
+    elif status_filter == 'planned':
+        qs = qs.filter(status__in=('plan to watch', 'plan to read', 'planned'))
+        has_filters = True
+    elif status_filter == 'completed':
+        qs = qs.filter(status='completed')
+        has_filters = True
+    elif status_filter in ('on hold', 'on-hold'):
+        qs = qs.filter(status__in=('on hold', 'on-hold'))
+        status_filter = 'on hold'
+        has_filters = True
+    elif status_filter == 'dropped':
+        qs = qs.filter(status='dropped')
+        has_filters = True
+    else:
+        status_filter = 'all'
+
+    if type_filter in ALLOWED_MEDIA_TYPES:
+        if type_filter == 'novel':
+            qs = qs.filter(media__media_type__in=('novel', 'light novel'))
+        else:
+            qs = qs.filter(media__media_type__iexact=type_filter)
+        has_filters = True
+    else:
+        type_filter = 'all'
+
+    if season_filter in SEASON_MONTHS:
+        qs = qs.filter(media__media_release_date__month__in=SEASON_MONTHS[season_filter])
+        has_filters = True
+    else:
+        season_filter = 'all'
+
+    if year_filter == 'older':
+        qs = qs.filter(media__media_release_date__year__lt=2020)
+        has_filters = True
+    elif year_filter.isdigit() and len(year_filter) == 4:
+        qs = qs.filter(media__media_release_date__year=int(year_filter))
+        has_filters = True
+    else:
+        year_filter = 'all'
+
+    if query_filter:
+        qs = qs.filter(media__media_title__icontains=query_filter)
+        has_filters = True
+
+    if sort_by == 'rating_desc':
+        qs = qs.order_by(F('personal_rate').desc(nulls_last=True), '-date_added')
+    elif sort_by == 'rating_asc':
+        qs = qs.order_by(F('personal_rate').asc(nulls_last=True), '-date_added')
+    elif sort_by == 'name_asc':
+        qs = qs.order_by('media__media_title', '-date_added')
+    elif sort_by == 'name_desc':
+        qs = qs.order_by('-media__media_title', '-date_added')
+    else:
+        sort_by = 'last_added'
+        qs = qs.order_by('-date_added')
+
+    start = (page - 1) * LIBRARY_PAGE_SIZE
+    end = start + LIBRARY_PAGE_SIZE
+
+    if selected_genres:
+        has_filters = True
+        all_candidates = list(qs)
+        matched = []
+        for log in all_candidates:
+            card_genres = [str(g).strip().lower() for g in (log.media.genre or []) if g]
+            if all(any(cg == g or g in cg or cg in g for cg in card_genres) for g in selected_genres):
+                matched.append(log)
+        total_matching = len(matched)
+        logs_page = matched[start:end]
+        has_next = end < total_matching
+    else:
+        total_matching = qs.count()
+        logs_page = list(qs[start:end])
+        has_next = end < total_matching
+
+    for log in logs_page:
+        log.safe_image = sanitize_image_url(log.media.media_image)
+
+    total_library_count = (
+        UserLibraryLog.objects.filter(user=request.user).count() if has_filters else total_matching
     )
+    loaded_through = min(start + len(logs_page), total_matching)
+    next_page = page + 1 if has_next else None
+
+    is_json = (
+        request.GET.get('format') == 'json'
+        or request.headers.get('x-requested-with') == 'XMLHttpRequest'
+    )
+    if is_json:
+        items_payload = []
+        for log in logs_page:
+            items_payload.append({
+                'log_id': log.id,
+                'media_id': log.media.id,
+                'title': log.media.media_title,
+                'media_type': (log.media.media_type or '').strip().lower(),
+                'media_type_display': (log.media.media_type or '').title(),
+                'status': (log.status or '').strip().lower(),
+                'status_display': (log.status or '').title(),
+                'status_slug': (log.status or '').strip().lower().replace(' ', '-'),
+                'image': log.safe_image,
+                'personal_rate': log.personal_rate,
+                'rewatch_count': log.rewatch_count or 0,
+                'detail_url': reverse('library:detail', kwargs={'media_id': log.media.id}),
+            })
+        return JsonResponse({
+            'items': items_payload,
+            'page': page,
+            'page_size': LIBRARY_PAGE_SIZE,
+            'total_matching': total_matching,
+            'total_library_count': total_library_count,
+            'loaded_through': loaded_through,
+            'has_next': has_next,
+            'next_page': next_page,
+        })
 
     return render(request, 'library/library.html', {
-        'logs': logs,
+        'logs': logs_page,
         'media_genres': MEDIA_GENRES,
         'media_genres_json': json.dumps(MEDIA_GENRES),
+        'page': page,
+        'page_size': LIBRARY_PAGE_SIZE,
+        'total_matching': total_matching,
+        'total_library_count': total_library_count,
+        'loaded_through': loaded_through,
+        'has_next': has_next,
+        'next_page': next_page,
+        'active_status': status_filter,
+        'active_type': type_filter,
+        'active_season': season_filter,
+        'active_year': year_filter,
+        'active_sort': sort_by,
+        'active_query': query_filter,
+        'active_genres': selected_genres,
     })
+
+def _serialize_search_item(item, default_media_type):
+    """Serialize a normalized catalog search result for JSON API or JS hydration."""
+    rel_date = item.get('media_release_date')
+    if isinstance(rel_date, str):
+        date_str = rel_date[:10]
+        year_str = rel_date[:4] if len(rel_date) >= 4 else ''
+    elif rel_date:
+        date_str = rel_date.strftime('%Y-%m-%d')
+        year_str = str(rel_date.year)
+    else:
+        date_str = ''
+        year_str = ''
+
+    return {
+        'external_id': str(item.get('external_id') or ''),
+        'media_type': item.get('media_type') or default_media_type,
+        'media_title': item.get('media_title') or '',
+        'media_description': item.get('media_description') or '',
+        'media_image': item.get('media_image') or '',
+        'media_release_date': date_str,
+        'media_year': year_str,
+        'media_rate': item.get('media_rate'),
+        'genre': item.get('genre') or [],
+    }
+
 
 @login_required
 def add_title_view(request):
@@ -79,13 +256,29 @@ def add_title_view(request):
     if genre.lower() == 'all':
         genre = ''
 
+    page = clamp_int(request.GET.get('page', 1), 1, 500, default=1)
+    provider = (request.GET.get('provider') or '').strip().lower()[:30]
+
     is_json = (
         request.GET.get('format') == 'json'
         or request.headers.get('x-requested-with') == 'XMLHttpRequest'
         or 'application/json' in request.headers.get('Accept', '')
     )
+
     results = []
     error = None
+    page_data = {
+        'results': [],
+        'page': page,
+        'per_page': 50,
+        'has_next_page': False,
+        'next_page': None,
+        'provider': provider or 'anilist',
+        'total_count': None,
+        'total_trusted': False,
+        'depth_limit_reached': False,
+        'error': None,
+    }
 
     if query or genre:
         limited, _ = is_rate_limited(request, 'library_search', limit=30, window_seconds=60)
@@ -97,36 +290,50 @@ def add_title_view(request):
                     'query': query,
                     'genre': genre,
                     'media_type': media_type,
+                    'page': page,
+                    'has_next_page': page > 1,
+                    'next_page': page if page > 1 else None,
+                    'provider': provider or 'anilist',
+                    'total_count': None,
+                    'total_trusted': False,
+                    'depth_limit_reached': False,
                     'error': error,
                 }, status=429)
         else:
             try:
-                results = search_media(query, media_type, genre=genre)
+                page_data = search_media_page(
+                    query,
+                    media_type,
+                    genre=genre,
+                    page=page,
+                    preferred_provider=provider,
+                )
+                results = page_data.get('results') or []
+                error = page_data.get('error')
             except Exception:
+                logger.exception("add_title_view search failed (media_type=%s, page=%s)", media_type, page)
                 error = "Couldn't reach the search service right now. Try again in a moment."
+                page_data['has_next_page'] = page > 1
+                page_data['next_page'] = page if page > 1 else None
+
+    serialized = [_serialize_search_item(item, media_type) for item in results]
+    response_payload = {
+        'results': serialized,
+        'query': query,
+        'genre': genre,
+        'media_type': media_type,
+        'page': page_data.get('page', page),
+        'has_next_page': bool(page_data.get('has_next_page', False)),
+        'next_page': page_data.get('next_page'),
+        'provider': page_data.get('provider') or '',
+        'total_count': page_data.get('total_count'),
+        'total_trusted': bool(page_data.get('total_trusted', False)),
+        'depth_limit_reached': bool(page_data.get('depth_limit_reached', False)),
+        'error': error,
+    }
 
     if is_json:
-        serialized = []
-        for item in results:
-            rel_date = item.get('media_release_date')
-            serialized.append({
-                'external_id': str(item.get('external_id') or ''),
-                'media_type': item.get('media_type') or media_type,
-                'media_title': item.get('media_title') or '',
-                'media_description': item.get('media_description') or '',
-                'media_image': item.get('media_image') or '',
-                'media_release_date': rel_date.strftime('%Y-%m-%d') if rel_date else '',
-                'media_year': str(rel_date.year) if rel_date else '',
-                'media_rate': item.get('media_rate'),
-                'genre': item.get('genre') or [],
-            })
-        return JsonResponse({
-            'results': serialized,
-            'query': query,
-            'genre': genre,
-            'media_type': media_type,
-            'error': error,
-        })
+        return JsonResponse(response_payload)
 
     return render(request, 'library/add_title.html', {
         'results': results,
@@ -136,6 +343,7 @@ def add_title_view(request):
         'media_genres': MEDIA_GENRES,
         'media_genres_json': json.dumps(MEDIA_GENRES),
         'available_genres': MEDIA_GENRES.get(media_type, MEDIA_GENRES['anime']),
+        'initial_search_state': response_payload,
         'error': error,
     })
 
@@ -317,27 +525,36 @@ def save_title_view(request):
     media_rate = _parse_media_rate(request.POST.get('media_rate', ''))
     genres = sanitize_genre_list(request.POST.getlist('genre'))
 
-    media, _ = Media.objects.get_or_create(
-        external_id=external_id,
-        media_type=media_type,
-        defaults={
-            'media_title': media_title,
-            'media_description': media_description,
-            'media_image': media_image,
-            'media_release_date': media_release_date,
-            'media_rate': media_rate,
-            'genre': genres,
-        }
-    )
+    try:
+        with transaction.atomic():
+            media, _ = Media.objects.get_or_create(
+                external_id=external_id,
+                media_type=media_type,
+                defaults={
+                    'media_title': media_title,
+                    'media_description': media_description,
+                    'media_image': media_image,
+                    'media_release_date': media_release_date,
+                    'media_rate': media_rate,
+                    'genre': genres,
+                }
+            )
+    except IntegrityError:
+        media = Media.objects.get(external_id=external_id, media_type=media_type)
 
     mtype = (media.media_type or '').strip().lower()
     default_status = 'plan to read' if mtype in ('manga', 'novel', 'light novel') else 'plan to watch'
 
-    log_entry, created = UserLibraryLog.objects.get_or_create(
-        user=request.user,
-        media=media,
-        defaults={'status': default_status}
-    )
+    try:
+        with transaction.atomic():
+            log_entry, created = UserLibraryLog.objects.get_or_create(
+                user=request.user,
+                media=media,
+                defaults={'status': default_status}
+            )
+    except IntegrityError:
+        log_entry = UserLibraryLog.objects.get(user=request.user, media=media)
+        created = False
 
     message = f'Added "{media.media_title}" to your library!' if created else f'"{media.media_title}" is already in your library.'
 
@@ -384,11 +601,15 @@ def _build_detail_redirect_url(media_id, back_url):
     return detail_url
 
 def get_or_create_favorites_folder(user):
-    fav_folder, _ = LibraryFolder.objects.get_or_create(
-        user=user,
-        name='Favorites',
-        defaults={'description': 'Your favorited anime, manga, and movies.'}
-    )
+    try:
+        with transaction.atomic():
+            fav_folder, _ = LibraryFolder.objects.get_or_create(
+                user=user,
+                name='Favorites',
+                defaults={'description': 'Your favorited anime, manga, and movies.'}
+            )
+    except IntegrityError:
+        fav_folder = LibraryFolder.objects.get(user=user, name='Favorites')
     fav_logs = UserLibraryLog.objects.filter(user=user, is_favorite=True)
     fav_log_ids = set(fav_logs.values_list('id', flat=True))
 
@@ -400,7 +621,7 @@ def get_or_create_favorites_folder(user):
         FolderItem.objects.bulk_create([
             FolderItem(folder=fav_folder, library_log_id=lid)
             for lid in missing_log_ids
-        ])
+        ], ignore_conflicts=True)
 
     extra_log_ids = existing_log_ids - fav_log_ids
     if extra_log_ids:
@@ -549,73 +770,82 @@ def update_library_log_view(request, media_id):
     req_status = (str(data.get('status') or '').strip().lower())
     initial_status = req_status if req_status in ALLOWED_STATUSES else default_status
 
-    if not user_log:
-        user_log = UserLibraryLog.objects.create(
-            user=request.user,
-            media=media,
-            status=initial_status,
-        )
+    with transaction.atomic():
+        if not user_log:
+            try:
+                with transaction.atomic():
+                    user_log, _ = UserLibraryLog.objects.get_or_create(
+                        user=request.user,
+                        media=media,
+                        defaults={'status': initial_status},
+                    )
+            except IntegrityError:
+                user_log = UserLibraryLog.objects.get(user=request.user, media=media)
 
-    if action == 'toggle_favorite':
-        user_log.is_favorite = not user_log.is_favorite
-        user_log.save(update_fields=['is_favorite'])
-        _sync_user_log_to_favorites_folder(user_log)
+        if action == 'toggle_favorite':
+            user_log.is_favorite = not user_log.is_favorite
+            user_log.save(update_fields=['is_favorite'])
+            _sync_user_log_to_favorites_folder(user_log)
 
-    elif action == 'set_status':
-        new_status = str(data.get('status') or '').strip().lower()
-        if new_status in ALLOWED_STATUSES:
-            user_log.status = new_status
-            user_log.save(update_fields=['status'])
-
-    elif action == 'set_rate':
-        rate_val = data.get('personal_rate')
-        if rate_val in (None, '', '0', 0):
-            user_log.personal_rate = None
-        else:
-            clamped_rate = clamp_int(rate_val, 1, 5)
-            if clamped_rate is not None:
-                user_log.personal_rate = clamped_rate
-        user_log.save(update_fields=['personal_rate'])
-
-    elif action == 'increment_rewatch':
-        user_log.rewatch_count = min(MAX_REWATCH_COUNT, (user_log.rewatch_count or 0) + 1)
-        user_log.save(update_fields=['rewatch_count'])
-
-    elif action == 'decrement_rewatch':
-        user_log.rewatch_count = max(0, (user_log.rewatch_count or 0) - 1)
-        user_log.save(update_fields=['rewatch_count'])
-
-    elif action == 'save_note':
-        raw_note = data.get('media_note', '')
-        user_log.media_note = (raw_note if isinstance(raw_note, str) else str(raw_note or '')).strip()[:MAX_NOTE_LENGTH]
-        user_log.save(update_fields=['media_note'])
-
-    elif action == 'save_all' or not action:
-        if 'status' in data and data.get('status'):
+        elif action == 'set_status':
             new_status = str(data.get('status') or '').strip().lower()
             if new_status in ALLOWED_STATUSES:
                 user_log.status = new_status
-        if 'personal_rate' in data:
-            r = data.get('personal_rate')
-            if r in (None, '', '0', 0):
+                user_log.save(update_fields=['status'])
+
+        elif action == 'set_rate':
+            rate_val = data.get('personal_rate')
+            if rate_val in (None, '', '0', 0):
                 user_log.personal_rate = None
             else:
-                clamped_rate = clamp_int(r, 1, 5)
+                clamped_rate = clamp_int(rate_val, 1, 5)
                 if clamped_rate is not None:
                     user_log.personal_rate = clamped_rate
-        if 'rewatch_count' in data:
-            clamped_rewatch = clamp_int(data.get('rewatch_count', 0), 0, MAX_REWATCH_COUNT)
-            if clamped_rewatch is not None:
-                user_log.rewatch_count = clamped_rewatch
-        if 'media_note' in data:
+            user_log.save(update_fields=['personal_rate'])
+
+        elif action == 'increment_rewatch':
+            UserLibraryLog.objects.filter(pk=user_log.pk).update(
+                rewatch_count=Least(MAX_REWATCH_COUNT, F('rewatch_count') + 1)
+            )
+            user_log.refresh_from_db(fields=['rewatch_count'])
+
+        elif action == 'decrement_rewatch':
+            UserLibraryLog.objects.filter(pk=user_log.pk).update(
+                rewatch_count=Greatest(0, F('rewatch_count') - 1)
+            )
+            user_log.refresh_from_db(fields=['rewatch_count'])
+
+        elif action == 'save_note':
             raw_note = data.get('media_note', '')
             user_log.media_note = (raw_note if isinstance(raw_note, str) else str(raw_note or '')).strip()[:MAX_NOTE_LENGTH]
-        if 'is_favorite' in data:
-            fav = data.get('is_favorite')
-            user_log.is_favorite = (fav is True or str(fav).lower() in ('true', '1'))
-        user_log.save()
-        if 'is_favorite' in data:
-            _sync_user_log_to_favorites_folder(user_log)
+            user_log.save(update_fields=['media_note'])
+
+        elif action == 'save_all' or not action:
+            if 'status' in data and data.get('status'):
+                new_status = str(data.get('status') or '').strip().lower()
+                if new_status in ALLOWED_STATUSES:
+                    user_log.status = new_status
+            if 'personal_rate' in data:
+                r = data.get('personal_rate')
+                if r in (None, '', '0', 0):
+                    user_log.personal_rate = None
+                else:
+                    clamped_rate = clamp_int(r, 1, 5)
+                    if clamped_rate is not None:
+                        user_log.personal_rate = clamped_rate
+            if 'rewatch_count' in data:
+                clamped_rewatch = clamp_int(data.get('rewatch_count', 0), 0, MAX_REWATCH_COUNT)
+                if clamped_rewatch is not None:
+                    user_log.rewatch_count = clamped_rewatch
+            if 'media_note' in data:
+                raw_note = data.get('media_note', '')
+                user_log.media_note = (raw_note if isinstance(raw_note, str) else str(raw_note or '')).strip()[:MAX_NOTE_LENGTH]
+            if 'is_favorite' in data:
+                fav = data.get('is_favorite')
+                user_log.is_favorite = (fav is True or str(fav).lower() in ('true', '1'))
+            user_log.save()
+            if 'is_favorite' in data:
+                _sync_user_log_to_favorites_folder(user_log)
 
     return JsonResponse({
         'success': True,
@@ -658,11 +888,15 @@ def folder_list_view(request):
             messages.error(request, f'A folder named "{name}" already exists.')
             return redirect('library:folder_list')
 
-        folder = LibraryFolder.objects.create(
-            user=request.user,
-            name=name,
-            description=description,
-        )
+        try:
+            folder = LibraryFolder.objects.create(
+                user=request.user,
+                name=name,
+                description=description,
+            )
+        except IntegrityError:
+            messages.error(request, f'A folder named "{name}" already exists.')
+            return redirect('library:folder_list')
         messages.success(request, f'Folder "{folder.name}" created successfully!')
         return redirect('library:folder_detail', folder_id=folder.id)
 
@@ -673,7 +907,15 @@ def folder_list_view(request):
         .prefetch_related(
             Prefetch(
                 'items',
-                queryset=FolderItem.objects.select_related('library_log__media').order_by('-added_at'),
+                queryset=FolderItem.objects.select_related('library_log__media').only(
+                    'id',
+                    'folder_id',
+                    'added_at',
+                    'library_log__id',
+                    'library_log__media__id',
+                    'library_log__media__media_image',
+                    'library_log__media__media_title',
+                ).order_by('-added_at'),
                 to_attr='preview_items',
             )
         )
@@ -786,7 +1028,11 @@ def folder_add_items_view(request, folder_id):
             logs_to_add = UserLibraryLog.objects.filter(user=request.user, id__in=log_ids)
             added_count = 0
             for log in logs_to_add:
-                _, created = FolderItem.objects.get_or_create(folder=folder, library_log=log)
+                try:
+                    with transaction.atomic():
+                        _, created = FolderItem.objects.get_or_create(folder=folder, library_log=log)
+                except IntegrityError:
+                    created = False
                 if created:
                     added_count += 1
                 if not log.is_favorite:
@@ -803,7 +1049,11 @@ def folder_add_items_view(request, folder_id):
             logs_to_add = UserLibraryLog.objects.filter(user=request.user, id__in=valid_log_ids)
             added_count = 0
             for log in logs_to_add:
-                _, created = FolderItem.objects.get_or_create(folder=folder, library_log=log)
+                try:
+                    with transaction.atomic():
+                        _, created = FolderItem.objects.get_or_create(folder=folder, library_log=log)
+                except IntegrityError:
+                    created = False
                 if created:
                     added_count += 1
 
