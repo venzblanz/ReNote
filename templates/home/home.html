@@ -11,8 +11,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:ital,wght@0,300..800;1,300..800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="{% static 'css/shared/base.css' %}?v=3.0.22">
-  <link rel="stylesheet" href="{% static 'css/home/home.css' %}?v=3.0.22">
+  <link rel="stylesheet" href="{% static 'css/shared/base.css' %}?v=3.0.25">
+  <link rel="stylesheet" href="{% static 'css/home/home.css' %}?v=3.0.25">
 </head>
 <body class="dash-body">
 
@@ -356,7 +356,7 @@
     <div class="picker-stage-wrap" id="pickerStageWrap">
       <div class="picker-card-deck" id="pickerCardDeck">
         <div class="picker-idle-state" id="pickerIdleState">
-          <img src="{% static 'images/renote_lotus_mascot_wink.png' %}" alt="renote mascot" class="picker-idle-mascot">
+          <img src="{% if secret_mode_active %}{% static 'images/renote_lotus_mascot_peeking_red.png' %}?v=2{% else %}{% static 'images/renote_lotus_mascot_wink.png' %}{% endif %}" alt="renote mascot" class="picker-idle-mascot">
           <span class="picker-idle-label">Ready to roll</span>
           <p class="picker-idle-hint">Tap Roll Title to pick from your collection</p>
         </div>
@@ -537,7 +537,7 @@
 {{ top_favorites_data|json_script:"topFavoritesData" }}
 {{ picker_items_data|json_script:"pickerLibraryData" }}
 {{ home_counts|json_script:"homeCountsData" }}
-<script src="{% static 'js/home/home.js' %}?v=3.0.22"></script>
+<script src="{% static 'js/home/home.js' %}?v=3.0.25"></script>
 
 {% include 'shared/mobile_nav.html' with active_nav='home' %}
 

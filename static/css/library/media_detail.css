@@ -821,32 +821,41 @@ body.detail-page-wrapper {
   color: #DDD6FE;
 }
 
-/* Incognito Mode Matte Override */
-body.secret-mode-active.detail-page-wrapper .btn-save-note,
-body.secret-mode-active.detail-page-wrapper .btn-add-collection-cta {
-  background: #9F1239;
-  border-color: #BE123C;
+/* Incognito Mode Matte Crimson Override */
+html.secret-dimension-active body.detail-page-wrapper .btn-save-note,
+html.secret-dimension-active body.detail-page-wrapper .btn-add-collection-cta,
+html.secret-dimension-active body.detail-page-wrapper .btn-status-toggle.active {
+  background: #DC2626;
+  border-color: #EF4444;
+  color: #FFFFFF;
 }
 
-body.secret-mode-active.detail-page-wrapper .btn-save-note:hover,
-body.secret-mode-active.detail-page-wrapper .btn-add-collection-cta:hover {
-  background: #881337;
+html.secret-dimension-active body.detail-page-wrapper .btn-save-note:hover,
+html.secret-dimension-active body.detail-page-wrapper .btn-add-collection-cta:hover {
+  background: #B91C1C;
+  border-color: #DC2626;
 }
 
-body.secret-mode-active.detail-page-wrapper .btn-stepper:hover {
-  background: #9F1239;
-  border-color: #BE123C;
+html.secret-dimension-active body.detail-page-wrapper .btn-stepper:hover {
+  background: #B91C1C;
+  border-color: #DC2626;
 }
 
-body.secret-mode-active.detail-page-wrapper .star-btn.active,
-body.secret-mode-active.detail-page-wrapper .star-btn.hover-active,
-body.secret-mode-active.detail-page-wrapper .rating-score-badge {
-  color: #FB7185;
+html.secret-dimension-active body.detail-page-wrapper .btn-favorite-toggle.active {
+  background: rgba(220, 38, 38, 0.16);
+  border-color: rgba(220, 38, 38, 0.48);
+  color: #FECACA;
 }
 
-body.secret-mode-active.detail-page-wrapper .journal-note-textarea:focus,
-body.secret-mode-active.detail-page-wrapper .watch-link-card:hover {
-  border-color: #BE123C;
+html.secret-dimension-active body.detail-page-wrapper .star-btn.active,
+html.secret-dimension-active body.detail-page-wrapper .star-btn.hover-active,
+html.secret-dimension-active body.detail-page-wrapper .rating-score-badge {
+  color: #F87171;
+}
+
+html.secret-dimension-active body.detail-page-wrapper .journal-note-textarea:focus,
+html.secret-dimension-active body.detail-page-wrapper .watch-link-card:hover {
+  border-color: #DC2626;
 }
 
 /* Responsive Breakpoints */

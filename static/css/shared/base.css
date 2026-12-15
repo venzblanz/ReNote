@@ -2418,17 +2418,18 @@ select option {
 }
 
 /* ============================================================================
-   INCOGNITO MODE — Flat Matte Obsidian (Zero Gradients, Zero Glows)
+   INCOGNITO MODE — Flat Matte Obsidian & Crimson Red (Zero Gradients, Zero Glows)
    ============================================================================ */
 html.secret-dimension-active {
-  --p-300: #D4D4D8;
-  --p-400: #F4F4F5;
-  --p-500: #B91C1C;
-  --p-600: #991B1B;
-  --p-700: #7F1D1D;
+  --p-200: #FECACA;
+  --p-300: #FCA5A5;
+  --p-400: #F87171;
+  --p-500: #DC2626;
+  --p-600: #B91C1C;
+  --p-700: #991B1B;
   --p-800: #7F1D1D;
-  --accent: #B91C1C;
-  --accent-border: rgba(255, 255, 255, 0.14);
+  --accent: #DC2626;
+  --accent-border: rgba(220, 38, 38, 0.45);
   --accent-glow: transparent;
   --accent-glow-sm: transparent;
 }
@@ -2505,11 +2506,11 @@ html.secret-dimension-active .ie-shell,
 html.secret-dimension-active .detail-shell,
 html.secret-dimension-active .folders-shell,
 html.secret-dimension-active .settings-shell {
-  padding-top: calc(74px + 54px);
+  padding-top: calc(74px + 34px + 28px) !important;
 }
 
 html.secret-dimension-active .prof-hero-inner {
-  padding-top: calc(74px + 38px + clamp(54px, 7vw, 96px));
+  padding-top: calc(74px + 38px + clamp(54px, 7vw, 96px)) !important;
 }
 
 @media (max-width: 768px) {
@@ -2518,86 +2519,161 @@ html.secret-dimension-active .prof-hero-inner {
   html.secret-dimension-active .detail-shell,
   html.secret-dimension-active .folders-shell,
   html.secret-dimension-active .settings-shell {
-    padding-top: calc(62px + 48px);
+    padding-top: calc(62px + 32px + 24px) !important;
   }
   html.secret-dimension-active .prof-hero-inner {
-    padding-top: calc(62px + 34px + 48px);
+    padding-top: calc(62px + 34px + 48px) !important;
   }
   html.secret-dimension-active .dock-backdrop-blur {
     background: rgba(17, 17, 20, 0.94);
     border-color: rgba(255, 255, 255, 0.12);
   }
   html.secret-dimension-active .dock-item.active:not(.dock-item-center) {
-    background: rgba(255, 255, 255, 0.08);
+    background: rgba(220, 38, 38, 0.16);
   }
   html.secret-dimension-active .dock-item.active .dock-icon {
-    color: #F4F4F5;
+    color: #FCA5A5;
   }
   html.secret-dimension-active .dock-item.active .dock-icon-fill {
-    fill: rgba(244, 244, 245, 0.14);
+    fill: rgba(220, 38, 38, 0.22);
   }
   html.secret-dimension-active .dock-item.active .dock-story-ring {
-    border-color: #F4F4F5;
+    border-color: #EF4444;
   }
 }
 
 html.secret-dimension-active .secret-mode-fab.is-unlocked {
-  background: #1F1F26;
-  border-color: rgba(255, 255, 255, 0.18);
-  color: #F4F4F5;
+  background: #261114;
+  border-color: rgba(220, 38, 38, 0.48);
+  color: #FCA5A5;
   box-shadow: none !important;
 }
 
 html.secret-dimension-active .btn-auth,
 html.secret-dimension-active .btn-pick,
+html.secret-dimension-active .btn-dango-primary,
+html.secret-dimension-active .btn-pill-primary,
+html.secret-dimension-active .btn-roll-pick,
+html.secret-dimension-active .btn-open-winner,
+html.secret-dimension-active .btn-new-folder,
+html.secret-dimension-active .btn-create-first-folder,
+html.secret-dimension-active .btn-action-add-titles,
+html.secret-dimension-active .nav-cta-add,
 html.secret-dimension-active .prof-btn-primary,
 html.secret-dimension-active .ie-btn-primary,
 html.secret-dimension-active .watchlist-status-btn.active,
 html.secret-dimension-active .watchlist-search-btn,
 html.secret-dimension-active .watchlist-apply-btn,
+html.secret-dimension-active .watchlist-genre-btn.active,
 html.secret-dimension-active .btn-primary-sm,
 html.secret-dimension-active .btn-add,
 html.secret-dimension-active .renote-page-btn.is-current,
-html.secret-dimension-active .ie-source-tab.active {
-  background: #B91C1C !important;
+html.secret-dimension-active .ie-source-tab.active,
+html.secret-dimension-active .filter-chip.active,
+html.secret-dimension-active .tab-pill.active,
+html.secret-dimension-active .custom-modal-actions .btn-auth,
+html.secret-dimension-active .available-checkbox:checked + .custom-checkbox-ui {
+  background: #DC2626 !important;
   background-image: none !important;
-  border-color: #B91C1C !important;
+  border-color: #EF4444 !important;
   box-shadow: none !important;
   color: #FFFFFF !important;
 }
 
 html.secret-dimension-active .btn-auth:hover,
+html.secret-dimension-active .btn-dango-primary:hover,
+html.secret-dimension-active .btn-pill-primary:hover,
+html.secret-dimension-active .btn-roll-pick:hover,
+html.secret-dimension-active .btn-open-winner:hover,
+html.secret-dimension-active .btn-new-folder:hover,
+html.secret-dimension-active .btn-create-first-folder:hover,
+html.secret-dimension-active .btn-action-add-titles:hover,
 html.secret-dimension-active .prof-btn-primary:hover,
 html.secret-dimension-active .ie-btn-primary:hover,
 html.secret-dimension-active .watchlist-search-btn:hover,
+html.secret-dimension-active .watchlist-apply-btn:hover,
 html.secret-dimension-active .btn-primary-sm:hover,
 html.secret-dimension-active .btn-add:hover {
-  background: #991B1B !important;
+  background: #B91C1C !important;
+  border-color: #DC2626 !important;
   box-shadow: none !important;
 }
 
 html.secret-dimension-active .watchlist-filter-toggle-btn.active,
-html.secret-dimension-active .watchlist-filter-toggle-btn.has-filters {
-  background: #22222A !important;
-  border-color: rgba(255, 255, 255, 0.24) !important;
+html.secret-dimension-active .watchlist-filter-toggle-btn.has-filters,
+html.secret-dimension-active .btn-action-edit.active,
+html.secret-dimension-active .btn-show-all,
+html.secret-dimension-active .dango-stat-badge.purple,
+html.secret-dimension-active .dango-stat-badge.violet,
+html.secret-dimension-active .folders-count-badge,
+html.secret-dimension-active .folder-badge-count,
+html.secret-dimension-active .folder-empty-glyph,
+html.secret-dimension-active .notif-header-count,
+html.secret-dimension-active .prof-vis-tab.active,
+html.secret-dimension-active .ie-folder-chip {
+  background: rgba(220, 38, 38, 0.16) !important;
+  border-color: rgba(220, 38, 38, 0.42) !important;
+  color: #FCA5A5 !important;
   box-shadow: none !important;
 }
 
+html.secret-dimension-active .folder-card:hover .folder-card-preview {
+  border-color: rgba(220, 38, 38, 0.65) !important;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.65) !important;
+}
+
+html.secret-dimension-active .btn-back-link:hover,
+html.secret-dimension-active .folders-breadcrumbs a:hover {
+  border-color: rgba(220, 38, 38, 0.45) !important;
+  color: #FCA5A5 !important;
+}
+
+html.secret-dimension-active .dango-format-tab.active {
+  background: rgba(220, 38, 38, 0.12) !important;
+  color: #FCA5A5 !important;
+  border-bottom-color: #DC2626 !important;
+}
+
+html.secret-dimension-active .dango-progress-seg.active,
+html.secret-dimension-active .section-eyebrow::before,
+html.secret-dimension-active .nav-links a:not(.cta)::after {
+  background: #DC2626 !important;
+  box-shadow: none !important;
+}
+
+html.secret-dimension-active .section-eyebrow,
+html.secret-dimension-active .dd-rank,
+html.secret-dimension-active .dd-rate,
+html.secret-dimension-active .lb-count,
+html.secret-dimension-active .btn-toggle-select-all,
+html.secret-dimension-active .card-title-link:hover,
+html.secret-dimension-active .lb-title-link:hover {
+  color: #FCA5A5 !important;
+}
+
 html.secret-dimension-active .dock-center-action {
-  background: #B91C1C !important;
+  background: #DC2626 !important;
   background-image: none !important;
+  border-color: #EF4444 !important;
   box-shadow: none !important;
   animation: none !important;
 }
 
 html.secret-dimension-active .dock-active-dot {
-  background: #E4E4E7 !important;
+  background: #F87171 !important;
   box-shadow: none !important;
 }
 
 html.secret-dimension-active .avatar-ring-sm,
-html.secret-dimension-active .avatar-ring-md {
-  background: #27272F !important;
+html.secret-dimension-active .avatar-ring-md,
+html.secret-dimension-active .avatar-ring-lg {
+  background: #B91C1C !important;
+  box-shadow: none !important;
+}
+
+html.secret-dimension-active .view-mode-btn.active {
+  background: #271519 !important;
+  color: #FECACA !important;
 }
 
 /* ============================================================================

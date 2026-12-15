@@ -15,7 +15,7 @@
     <div class="header-left">
       <a href="{% url 'home:home' %}" class="dash-brand-block" title="renote Home">
         <div class="brand-logo-wrap">
-          <img src="{% static 'images/renote_lotus_mascot_peeking.png' %}" alt="renote" class="brand-mascot-peeking" width="66" height="56" decoding="async">
+          <img src="{% if secret_mode_active %}{% static 'images/renote_lotus_mascot_peeking_red.png' %}?v=2{% else %}{% static 'images/renote_lotus_mascot_peeking.png' %}{% endif %}" alt="renote" class="brand-mascot-peeking" width="66" height="56" decoding="async">
         </div>
         <span class="brand-name">renote</span>
       </a>
@@ -199,7 +199,7 @@
   updateHeaderScroll();
 })();
 </script>
-<script src="{% static 'js/shared/ux.js' %}?v=3.0.22" defer></script>
+<script src="{% static 'js/shared/ux.js' %}?v=3.0.25" defer></script>
 <script type="speculationrules">
 {
   "prefetch": [
