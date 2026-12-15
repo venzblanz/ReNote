@@ -1,4 +1,4 @@
-APP_VERSION = '2.0.0'
+APP_VERSION = '3.0.0'
 
 """
 Django settings for renote project.
