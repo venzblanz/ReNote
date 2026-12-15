@@ -286,8 +286,8 @@ export function MediaDetailScreen({ route, navigation }: { route: any; navigatio
         </View>
 
         {/* Rating & Rewatch Counter */}
-        <View style={styles.twoCol}>
-          <View style={styles.colHalf}>
+        <View style={[styles.twoCol, resp.width < 440 && styles.twoColStacked]}>
+          <View style={resp.width >= 440 ? styles.colRating : styles.colFull}>
             <Text style={[styles.sectionLabel, { color: theme.textFaint }]}>YOUR RATING</Text>
             <View style={styles.starRow}>
               {[1, 2, 3, 4, 5].map((n) => {
@@ -295,11 +295,13 @@ export function MediaDetailScreen({ route, navigation }: { route: any; navigatio
                 return (
                   <Pressable
                     key={n}
-                    style={[
+                    unstable_pressDelay={0}
+                    style={({ pressed }) => [
                       styles.starBtn,
                       {
                         backgroundColor: filled ? theme.accentSoft : theme.surface,
                         borderColor: filled ? theme.accentBorder : theme.border,
+                        opacity: pressed ? 0.72 : 1,
                       },
                     ]}
                     onPress={() => {
@@ -314,18 +316,26 @@ export function MediaDetailScreen({ route, navigation }: { route: any; navigatio
             </View>
           </View>
 
-          <View style={styles.colHalf}>
+          <View style={resp.width >= 440 ? styles.colRewatch : styles.colFull}>
             <Text style={[styles.sectionLabel, { color: theme.textFaint }]}>REWATCHES</Text>
             <View style={styles.counterRow}>
               <Pressable
-                style={[styles.counterBtn, { backgroundColor: theme.surface, borderColor: theme.border }]}
+                unstable_pressDelay={0}
+                style={({ pressed }) => [
+                  styles.counterBtn,
+                  { backgroundColor: theme.surface, borderColor: theme.border, opacity: pressed ? 0.72 : 1 },
+                ]}
                 onPress={() => updateLog(log.id, { rewatch_count: Math.max(0, log.rewatch_count - 1) })}
               >
                 <Text style={styles.counterBtnText}>−</Text>
               </Pressable>
               <Text style={styles.counterVal}>{log.rewatch_count}</Text>
               <Pressable
-                style={[styles.counterBtn, { backgroundColor: theme.surface, borderColor: theme.border }]}
+                unstable_pressDelay={0}
+                style={({ pressed }) => [
+                  styles.counterBtn,
+                  { backgroundColor: theme.surface, borderColor: theme.border, opacity: pressed ? 0.72 : 1 },
+                ]}
                 onPress={() => updateLog(log.id, { rewatch_count: log.rewatch_count + 1 })}
               >
                 <Text style={styles.counterBtnText}>+</Text>
@@ -551,12 +561,21 @@ const styles = StyleSheet.create({
   twoCol: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 16,
+    gap: 20,
     marginBottom: 22,
+    alignItems: 'flex-start',
   },
-  colHalf: {
-    minWidth: 150,
-    flex: 1,
+  twoColStacked: {
+    flexDirection: 'column',
+  },
+  colFull: {
+    width: '100%',
+  },
+  colRating: {
+    minWidth: 224,
+  },
+  colRewatch: {
+    minWidth: 140,
   },
   starRow: {
     flexDirection: 'row',
