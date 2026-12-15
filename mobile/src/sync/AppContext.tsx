@@ -212,15 +212,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       syncingRef.current = true;
       setSyncStatus('syncing');
 
-      // Show gentle waking state if Render Free takes >3.5s
+      // Only show 'waking' while waiting for the actual HTTP response (>4s = Render Free cold start)
       const wakeTimer = setTimeout(() => {
         if (syncingRef.current) setSyncStatus('waking');
-      }, 3500);
+      }, 4000);
 
       try {
         const pending = await getPendingMutations();
         const cursor = opts.forceFull ? null : lastSyncedRef.current;
         const resp = await mobileApi.sync(cursor, pending);
+        clearTimeout(wakeTimer);
+        setSyncStatus('syncing');
 
         // Remove processed mutations (ok or skipped_stale)
         const doneIds = (resp.mutation_results || [])

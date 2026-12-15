@@ -379,12 +379,24 @@ export async function applyDeltaSyncPayload(payload: {
       await db.runAsync('DELETE FROM media WHERE id < 0');
     }
 
-    for (const m of payload.media || []) {
-      await db.runAsync(
-        `INSERT OR REPLACE INTO media
-          (id, external_id, media_type, media_title, media_description, media_image, media_release_date, media_rate, genre_json)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
+    const mediaStmt = await db.prepareAsync(
+      `INSERT OR REPLACE INTO media
+        (id, external_id, media_type, media_title, media_description, media_image, media_release_date, media_rate, genre_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    );
+    const logUpsertStmt = await db.prepareAsync(
+      `INSERT OR REPLACE INTO library_logs
+        (id, media_id, personal_rate, status, rewatch_count, media_note, is_favorite, is_secret, date_added, updated_at, is_deleted)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`
+    );
+    const fiUpsertStmt = await db.prepareAsync(
+      `INSERT OR REPLACE INTO folder_items
+        (id, folder_id, library_log_id, added_at, updated_at, is_deleted)
+       VALUES (?, ?, ?, ?, ?, 0)`
+    );
+    try {
+      for (const m of payload.media || []) {
+        await mediaStmt.executeAsync([
           m.id,
           m.external_id,
           m.media_type,
@@ -394,20 +406,15 @@ export async function applyDeltaSyncPayload(payload: {
           m.media_release_date,
           m.media_rate,
           JSON.stringify(m.genre || []),
-        ]
-      );
-    }
+        ]);
+      }
 
-    for (const l of payload.logs || []) {
-      if (l.is_deleted) {
-        await db.runAsync('DELETE FROM folder_items WHERE library_log_id = ?', [l.id]);
-        await db.runAsync('DELETE FROM library_logs WHERE id = ?', [l.id]);
-      } else {
-        await db.runAsync(
-          `INSERT OR REPLACE INTO library_logs
-            (id, media_id, personal_rate, status, rewatch_count, media_note, is_favorite, is_secret, date_added, updated_at, is_deleted)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
-          [
+      for (const l of payload.logs || []) {
+        if (l.is_deleted) {
+          await db.runAsync('DELETE FROM folder_items WHERE library_log_id = ?', [l.id]);
+          await db.runAsync('DELETE FROM library_logs WHERE id = ?', [l.id]);
+        } else {
+          await logUpsertStmt.executeAsync([
             l.id,
             l.media_id,
             l.personal_rate,
@@ -418,45 +425,50 @@ export async function applyDeltaSyncPayload(payload: {
             l.is_secret ? 1 : 0,
             l.date_added,
             l.updated_at,
-          ]
-        );
+          ]);
+        }
       }
-    }
 
-    for (const f of payload.folders || []) {
-      if (f.is_deleted) {
-        await db.runAsync('DELETE FROM folder_items WHERE folder_id = ?', [f.id]);
-        await db.runAsync('DELETE FROM folders WHERE id = ?', [f.id]);
-      } else {
-        await db.runAsync(
-          `INSERT OR REPLACE INTO folders
-            (id, name, description, visibility, share_token, is_secret, created_at, updated_at, is_deleted)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)`,
-          [
-            f.id,
-            f.name,
-            f.description || '',
-            f.visibility || 'private',
-            f.share_token || '',
-            f.is_secret ? 1 : 0,
-            f.created_at,
-            f.updated_at,
-          ]
-        );
+      for (const f of payload.folders || []) {
+        if (f.is_deleted) {
+          await db.runAsync('DELETE FROM folder_items WHERE folder_id = ?', [f.id]);
+          await db.runAsync('DELETE FROM folders WHERE id = ?', [f.id]);
+        } else {
+          await db.runAsync(
+            `INSERT OR REPLACE INTO folders
+              (id, name, description, visibility, share_token, is_secret, created_at, updated_at, is_deleted)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+            [
+              f.id,
+              f.name,
+              f.description || '',
+              f.visibility || 'private',
+              f.share_token || '',
+              f.is_secret ? 1 : 0,
+              f.created_at,
+              f.updated_at,
+            ]
+          );
+        }
       }
-    }
 
-    for (const fi of payload.folder_items || []) {
-      if (fi.is_deleted) {
-        await db.runAsync('DELETE FROM folder_items WHERE id = ?', [fi.id]);
-      } else {
-        await db.runAsync(
-          `INSERT OR REPLACE INTO folder_items
-            (id, folder_id, library_log_id, added_at, updated_at, is_deleted)
-           VALUES (?, ?, ?, ?, ?, 0)`,
-          [fi.id, fi.folder_id, fi.library_log_id, fi.added_at, fi.updated_at]
-        );
+      for (const fi of payload.folder_items || []) {
+        if (fi.is_deleted) {
+          await db.runAsync('DELETE FROM folder_items WHERE id = ?', [fi.id]);
+        } else {
+          await fiUpsertStmt.executeAsync([
+            fi.id,
+            fi.folder_id,
+            fi.library_log_id,
+            fi.added_at,
+            fi.updated_at,
+          ]);
+        }
       }
+    } finally {
+      await mediaStmt.finalizeAsync();
+      await logUpsertStmt.finalizeAsync();
+      await fiUpsertStmt.finalizeAsync();
     }
 
     for (const t of payload.tombstones || []) {
