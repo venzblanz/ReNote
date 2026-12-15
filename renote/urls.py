@@ -36,6 +36,7 @@ urlpatterns = [
     path('s/folder/<str:token>/export/', shared_folder_export_view, name='shared_folder_export'),
     path('settings/', include('apps.user_settings.urls')),
     path('library/', include('apps.library.urls')),
+    path('api/v1/', include('apps.mobile_api.urls')),
 
     # Uptime health probe & SEO crawlers
     path('healthz/', home_views.healthz_view, name='healthz'),

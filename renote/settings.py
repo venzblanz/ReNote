@@ -111,6 +111,7 @@ INSTALLED_APPS = [
     'apps.media_catalog',
     'apps.user_library_log',
     'apps.library',
+    'apps.mobile_api',
 ]
 
 MIDDLEWARE = [
