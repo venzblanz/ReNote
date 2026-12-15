@@ -21,6 +21,8 @@
       "bundleIdentifier": "com.renote.app",
       "buildNumber": "1",
       "associatedDomains": [
+        "applinks:renote-efzp.onrender.com",
+        "applinks:renote-c16n.onrender.com",
         "applinks:renote.app",
         "applinks:www.renote.app"
       ],
@@ -40,6 +42,26 @@
           "action": "VIEW",
           "autoVerify": true,
           "data": [
+            {
+              "scheme": "https",
+              "host": "renote-efzp.onrender.com",
+              "pathPrefix": "/u/"
+            },
+            {
+              "scheme": "https",
+              "host": "renote-efzp.onrender.com",
+              "pathPrefix": "/s/folder/"
+            },
+            {
+              "scheme": "https",
+              "host": "renote-c16n.onrender.com",
+              "pathPrefix": "/u/"
+            },
+            {
+              "scheme": "https",
+              "host": "renote-c16n.onrender.com",
+              "pathPrefix": "/s/folder/"
+            },
             {
               "scheme": "https",
               "host": "renote.app",
