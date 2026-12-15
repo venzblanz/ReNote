@@ -41,3 +41,11 @@ cd mobile
 eas build --platform ios --profile production
 eas submit --platform ios
 ```
+
+### 4. Instant Over-The-Air (OTA) Updates (Without Reinstalling `.apk`)
+`expo-updates` is configured across `preview` and `production` channels. After building an APK/AAB/IPA once, push JS/UI updates directly to users:
+```bash
+cd mobile
+npx eas-cli update --branch preview --message "Describe update"
+```
+Use `--branch production` for Play Store / App Store releases.

@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   Image,
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -22,7 +21,7 @@ type AuthMode = 'login' | 'register' | 'reset';
 
 export function AuthScreen() {
   const insets = useSafeAreaInsets();
-  const { login, register, apiBaseUrl, updateApiBaseUrl, showToast } = useApp();
+  const { login, register } = useApp();
 
   const [mode, setMode] = useState<AuthMode>('login');
   const [username, setUsername] = useState('');
@@ -31,9 +30,6 @@ export function AuthScreen() {
   const [busy, setBusy] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
-
-  const [serverModal, setServerModal] = useState(false);
-  const [serverDraft, setServerDraft] = useState(apiBaseUrl);
 
   const handleSubmit = async () => {
     setErrorMsg('');
@@ -179,54 +175,7 @@ export function AuthScreen() {
             )}
           </View>
         </View>
-
-        <Pressable
-          style={styles.serverLink}
-          onPress={() => {
-            setServerDraft(apiBaseUrl);
-            setServerModal(true);
-          }}
-        >
-          <Text style={styles.serverLinkText} numberOfLines={1}>
-            Server: {apiBaseUrl}
-          </Text>
-        </Pressable>
       </ScrollView>
-
-      <Modal visible={serverModal} transparent animationType="fade" onRequestClose={() => setServerModal(false)}>
-        <Pressable style={styles.modalBackdrop} onPress={() => setServerModal(false)}>
-          <Pressable style={styles.modalBox} onPress={(e) => e.stopPropagation()}>
-            <Text style={styles.modalTitle}>Cloud Server URL</Text>
-            <Text style={styles.modalSub}>
-              Point to your deployed ReNote server (e.g. Render) or your local LAN IP for dev testing.
-            </Text>
-            <TextInput
-              value={serverDraft}
-              onChangeText={setServerDraft}
-              placeholder="https://renote-efzp.onrender.com"
-              placeholderTextColor="#71717A"
-              autoCapitalize="none"
-              autoCorrect={false}
-              style={styles.input}
-            />
-            <View style={styles.modalActions}>
-              <Pressable style={styles.ghostBtn} onPress={() => setServerModal(false)}>
-                <Text style={styles.ghostBtnText}>Cancel</Text>
-              </Pressable>
-              <Pressable
-                style={styles.saveBtn}
-                onPress={async () => {
-                  await updateApiBaseUrl(serverDraft);
-                  setServerModal(false);
-                  showToast('Server URL updated', 'success');
-                }}
-              >
-                <Text style={styles.saveBtnText}>Save</Text>
-              </Pressable>
-            </View>
-          </Pressable>
-        </Pressable>
-      </Modal>
     </KeyboardAvoidingView>
   );
 }
@@ -334,79 +283,5 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.bodySemi,
     fontSize: 13,
     color: '#A1A1AA',
-  },
-  serverLink: {
-    marginTop: 18,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 8,
-    backgroundColor: '#12111A',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-    maxWidth: 360,
-  },
-  serverLinkText: {
-    fontFamily: FONTS.body,
-    fontSize: 11.5,
-    color: '#767289',
-  },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(6,6,10,0.85)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
-  },
-  modalBox: {
-    width: '100%',
-    maxWidth: 400,
-    backgroundColor: '#12111A',
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
-    padding: 20,
-  },
-  modalTitle: {
-    fontFamily: FONTS.display,
-    fontSize: 17,
-    color: '#fff',
-    marginBottom: 6,
-  },
-  modalSub: {
-    fontFamily: FONTS.body,
-    fontSize: 13,
-    color: '#A1A1AA',
-    marginBottom: 14,
-  },
-  modalActions: {
-    marginTop: 16,
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    gap: 10,
-  },
-  ghostBtn: {
-    height: 38,
-    paddingHorizontal: 14,
-    borderRadius: 9,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.14)',
-    justifyContent: 'center',
-  },
-  ghostBtnText: {
-    fontFamily: FONTS.bodySemi,
-    fontSize: 13,
-    color: '#E4E4E7',
-  },
-  saveBtn: {
-    height: 38,
-    paddingHorizontal: 16,
-    borderRadius: 9,
-    backgroundColor: '#7C3AED',
-    justifyContent: 'center',
-  },
-  saveBtnText: {
-    fontFamily: FONTS.bodySemi,
-    fontSize: 13,
-    color: '#fff',
   },
 });
