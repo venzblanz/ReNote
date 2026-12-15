@@ -5,7 +5,9 @@ from django.shortcuts import render
 from django.http import HttpResponse, JsonResponse
 from django.contrib.auth.decorators import login_required
 from django.db import connection
-from apps.user_library_log.models import UserLibraryLog
+from django.db.models import Count, Q
+from apps.library.secret_mode import is_secret_mode_active
+from apps.user_library_log.models import FolderItem, LibraryFolder, UserLibraryLog
 from renote.security import sanitize_image_url
 
 logger = logging.getLogger(__name__)
@@ -13,23 +15,83 @@ logger = logging.getLogger(__name__)
 
 @login_required
 def home_view(request):
+    secret_active = is_secret_mode_active(request)
     logs_list = list(
         UserLibraryLog.objects
-        .filter(user=request.user)
+        .filter(user=request.user, is_deleted=False, is_secret=secret_active)
         .select_related('media')
         .order_by('-date_added')
     )
+
+    user_folders = list(
+        LibraryFolder.objects.filter(
+            user=request.user,
+            is_deleted=False,
+            is_secret=secret_active,
+        )
+        .annotate(
+            item_count=Count(
+                'items',
+                filter=Q(
+                    items__is_deleted=False,
+                    items__library_log__is_deleted=False,
+                    items__library_log__is_secret=secret_active,
+                ),
+            )
+        )
+        .order_by('name')
+    )
+    fav_folder_name = 'secret favorites' if secret_active else 'favorites'
+    fav_folder_id = None
+    for f in user_folders:
+        if f.name.strip().lower() == fav_folder_name:
+            fav_folder_id = f.id
+            break
+
+    log_folders_map = {}
+    for lid, fid in FolderItem.objects.filter(
+        folder__user=request.user,
+        folder__is_deleted=False,
+        folder__is_secret=secret_active,
+        is_deleted=False,
+    ).values_list('library_log_id', 'folder_id'):
+        log_folders_map.setdefault(lid, []).append(fid)
+
+    folder_counts_live = {}
+    for log in logs_list:
+        fids = list(log_folders_map.get(log.id, []))
+        if log.is_favorite and fav_folder_id and fav_folder_id not in fids:
+            fids.append(fav_folder_id)
+            log_folders_map[log.id] = fids
+        for fid in fids:
+            folder_counts_live[fid] = folder_counts_live.get(fid, 0) + 1
+
+    # Put Favorites first, then custom folders alphabetically (always show all user folders)
+    sorted_folders = sorted(
+        user_folders,
+        key=lambda f: (0 if f.id == fav_folder_id else 1, f.name.lower()),
+    )
+    picker_folders_data = [
+        {
+            'id': f.id,
+            'name': f.name,
+            'count': folder_counts_live.get(f.id, f.item_count),
+            'is_fav': f.id == fav_folder_id,
+        }
+        for f in sorted_folders
+    ]
 
     total_count = len(logs_list)
     anime_count = 0
     manga_count = 0
     movie_count = 0
     novel_count = 0
+    music_count = 0
     genre_counts = {}
     rewatch_logs = []
     favorites_count = 0
     in_progress_count = 0
-    per_type_buckets = {'anime': [], 'manga': [], 'movie': [], 'novel': []}
+    per_type_buckets = {'anime': [], 'manga': [], 'movie': [], 'novel': [], 'music': []}
     picker_items_data = []
 
     for log in logs_list:
@@ -44,6 +106,8 @@ def home_view(request):
             movie_count += 1
         elif normalized_type == 'novel':
             novel_count += 1
+        elif normalized_type == 'music':
+            music_count += 1
 
         if normalized_type in per_type_buckets and len(per_type_buckets[normalized_type]) < 12:
             per_type_buckets[normalized_type].append(log)
@@ -52,7 +116,7 @@ def home_view(request):
             rewatch_logs.append(log)
         if log.is_favorite:
             favorites_count += 1
-        if (log.status or '').strip().lower() in ('watching', 'reading'):
+        if (log.status or '').strip().lower() in ('watching', 'reading', 'listening'):
             in_progress_count += 1
 
         for g in (log.media.genre or []):
@@ -64,6 +128,7 @@ def home_view(request):
             'type': (log.media.media_type or 'Title').title(),
             'typeRaw': normalized_type,
             'status': (log.status or '').strip().lower(),
+            'folderIds': log_folders_map.get(log.id, []),
             'img': log.safe_image,
             'url': f'/library/media/{log.media.id}/',
         })
@@ -73,8 +138,9 @@ def home_view(request):
         manga_pct = round((manga_count / total_count) * 100)
         movie_pct = round((movie_count / total_count) * 100)
         novel_pct = round((novel_count / total_count) * 100)
+        music_pct = round((music_count / total_count) * 100)
     else:
-        anime_pct = manga_pct = movie_pct = novel_pct = 0
+        anime_pct = manga_pct = movie_pct = novel_pct = music_pct = 0
 
     top_genres_raw = sorted(genre_counts.items(), key=lambda x: x[1], reverse=True)[:4]
     top_genres = []
@@ -111,10 +177,21 @@ def home_view(request):
 
     top_favorites_data = []
     for idx, f in enumerate(top_favorites):
-        genres_str = ' / '.join([str(g).title() for g in (f.media.genre or [])[:3]]) if f.media.genre else 'Action / Adventure'
-        media_type_upper = (f.media.media_type or 'Media').upper()
+        genres_str = ' / '.join([str(g).title() for g in (f.media.genre or [])[:3]]) if f.media.genre else ''
+        media_type_lower = (f.media.media_type or 'media').strip().lower()
+        media_type_upper = media_type_lower.upper()
         status_upper = (f.status or 'Completed').upper()
-        rewatches_str = f"{f.rewatch_count} REWATCHES" if f.rewatch_count else status_upper
+        rc = int(f.rewatch_count or 0)
+        if rc > 0:
+            if media_type_lower == 'music':
+                rc_noun = 'REPLAY' if rc == 1 else 'REPLAYS'
+            elif media_type_lower in ('manga', 'novel', 'light novel'):
+                rc_noun = 'REREAD' if rc == 1 else 'REREADS'
+            else:
+                rc_noun = 'REWATCH' if rc == 1 else 'REWATCHES'
+            rewatches_str = f"{rc} {rc_noun}"
+        else:
+            rewatches_str = status_upper
         top_favorites_data.append({
             'id': f.media.id,
             'title': f.media.media_title,
@@ -145,12 +222,19 @@ def home_view(request):
         'manga': manga_count,
         'movie': movie_count,
         'novel': novel_count,
+        'music': music_count,
     }
+
+    show_onboarding_import = bool(request.session.pop('show_onboarding_import', False)) or (
+        total_count == 0 and not secret_active
+    )
 
     context = {
         'logs': home_logs,
+        'show_onboarding_import': show_onboarding_import,
         'home_counts': home_counts,
         'picker_items_data': picker_items_data,
+        'picker_folders_data': picker_folders_data,
         'spotlight_log': featured_log,
         'featured_log': featured_log,
         'featured_image': featured_image,
@@ -164,10 +248,12 @@ def home_view(request):
         'manga_count': manga_count,
         'movie_count': movie_count,
         'novel_count': novel_count,
+        'music_count': music_count,
         'anime_pct': anime_pct,
         'manga_pct': manga_pct,
         'movie_pct': movie_pct,
         'novel_pct': novel_pct,
+        'music_pct': music_pct,
         'top_genres': top_genres,
         'leaderboard': leaderboard,
     }
@@ -223,6 +309,7 @@ Disallow: /admin/
 Disallow: /library/
 Disallow: /profile/
 Disallow: /settings/
+Disallow: /s/
 Disallow: /healthz/
 Disallow: /login/reset/
 Disallow: /login/password-reset/
@@ -265,3 +352,44 @@ def sitemap_xml_view(request):
 
     xml_lines.append("</urlset>")
     return HttpResponse("\n".join(xml_lines), content_type="application/xml; charset=utf-8")
+
+
+def assetlinks_json_view(request):
+    """Android App Links verification manifest for QR deep links (/u/* and /s/folder/*)."""
+    import os
+    package_name = (os.environ.get('ANDROID_APP_PACKAGE') or 'com.renote.app').strip()
+    raw_fps = (os.environ.get('ANDROID_SHA256_FINGERPRINTS') or '').strip()
+    fingerprints = [fp.strip() for fp in raw_fps.split(',') if fp.strip()]
+    payload = []
+    if fingerprints:
+        payload.append({
+            'relation': ['delegate_permission/common.handle_all_urls'],
+            'target': {
+                'namespace': 'android_app',
+                'package_name': package_name,
+                'sha256_cert_fingerprints': fingerprints,
+            },
+        })
+    return JsonResponse(payload, safe=False)
+
+
+def apple_app_site_association_view(request):
+    """iOS Universal Links verification manifest for QR deep links (/u/* and /s/folder/*)."""
+    import os
+    raw_ids = (os.environ.get('APPLE_APP_IDS') or '').strip()
+    app_ids = [aid.strip() for aid in raw_ids.split(',') if aid.strip()]
+    payload = {
+        'applinks': {
+            'apps': [],
+            'details': [
+                {
+                    'appIDs': app_ids,
+                    'components': [
+                        {'/': '/u/*', 'comment': 'Public user profile QR links'},
+                        {'/': '/s/folder/*', 'comment': 'Shared folder QR links'},
+                    ],
+                }
+            ] if app_ids else [],
+        }
+    }
+    return JsonResponse(payload)

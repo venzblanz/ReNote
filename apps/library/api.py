@@ -33,22 +33,75 @@ MAX_PAGE_ITEMS = 60
 MAL_GENRE_IDS = {
     "action": 1,
     "adventure": 2,
+    "avant garde": 5,
+    "award winning": 46,
+    "boys love": 28,
     "comedy": 4,
+    "demons": 6,
     "drama": 8,
     "ecchi": 9,
     "fantasy": 10,
+    "girls love": 26,
+    "gore": 58,
+    "gourmet": 47,
+    "harem": 35,
+    "historical": 13,
     "horror": 14,
+    "isekai": 62,
+    "josei": 43,
+    "kids": 15,
     "mahou shoujo": 66,
+    "martial arts": 17,
     "mecha": 18,
+    "medical": 67,
+    "military": 38,
     "music": 19,
     "mystery": 7,
+    "mythology": 6,
+    "parody": 20,
+    "police": 39,
     "psychological": 40,
+    "reincarnation": 72,
+    "reverse harem": 73,
     "romance": 22,
+    "samurai": 21,
+    "school": 23,
     "sci-fi": 24,
+    "seinen": 42,
+    "shoujo": 25,
+    "shounen": 27,
     "slice of life": 36,
+    "space": 29,
     "sports": 30,
+    "super power": 31,
     "supernatural": 37,
+    "survival": 76,
+    "suspense": 41,
     "thriller": 41,
+    "vampire": 32,
+    "video games": 79,
+}
+
+ANILIST_OFFICIAL_GENRES = {
+    "action",
+    "adventure",
+    "comedy",
+    "drama",
+    "ecchi",
+    "fantasy",
+    "hentai",
+    "horror",
+    "mahou shoujo",
+    "mecha",
+    "music",
+    "mystery",
+    "psychological",
+    "romance",
+    "sci-fi",
+    "slice of life",
+    "sports",
+    "supernatural",
+    "thriller",
 }
 
 TMDB_GENRE_IDS = {
@@ -61,13 +114,18 @@ TMDB_GENRE_IDS = {
     "drama": 18,
     "family": 10751,
     "fantasy": 14,
+    "history": 36,
+    "historical": 36,
     "horror": 27,
     "music": 10402,
+    "musical": 10402,
     "mystery": 9648,
     "romance": 10749,
     "sci-fi": 878,
     "thriller": 53,
+    "tv movie": 10770,
     "war": 10752,
+    "western": 37,
 }
 
 TMDB_GENRE_NAMES = {
@@ -80,13 +138,16 @@ TMDB_GENRE_NAMES = {
     18: "Drama",
     10751: "Family",
     14: "Fantasy",
+    36: "History",
     27: "Horror",
     10402: "Music",
     9648: "Mystery",
     10749: "Romance",
     878: "Sci-Fi",
     53: "Thriller",
+    10770: "TV Movie",
     10752: "War",
+    37: "Western",
 }
 
 
@@ -153,7 +214,7 @@ def _normalize_search_results(items, default_media_type="anime", max_items=MAX_P
             continue
         cleaned = dict(item)
         mtype = str(cleaned.get("media_type") or default_media_type).strip().lower()
-        if mtype not in ("anime", "manga", "movie", "novel"):
+        if mtype not in ("anime", "manga", "movie", "novel", "music"):
             mtype = default_media_type
         ext_id = str(cleaned.get("external_id") or "").strip()[:100]
         title = str(cleaned.get("media_title") or "").strip()[:255]
@@ -208,6 +269,92 @@ def _build_page_result(
     }
 
 
+def _merge_anilist_genres_and_tags(item):
+    """Combine AniList primary genres with non-spoiler community tags sorted by relevance rank."""
+    combined = list(item.get("genres") or [])
+    raw_tags = item.get("tags") or []
+    ranked_tags = []
+    for tag in raw_tags:
+        if not isinstance(tag, dict):
+            continue
+        if tag.get("isMediaSpoiler"):
+            continue
+        name = (tag.get("name") or "").strip()
+        if not name:
+            continue
+        rank = tag.get("rank")
+        try:
+            rank_val = int(rank) if rank is not None else 0
+        except (TypeError, ValueError):
+            rank_val = 0
+        if rank_val >= 35 or len(raw_tags) <= 12:
+            ranked_tags.append((rank_val, name))
+    ranked_tags.sort(key=lambda pair: pair[0], reverse=True)
+    combined.extend(name for _, name in ranked_tags)
+    return sanitize_genre_list(combined, max_items=35)
+
+
+def enrich_media_tags_if_sparse(media):
+    """
+    Lazily enrich an existing AniList-backed Media row that only has a handful of
+    legacy genres so its detail page shows the full non-spoiler tag list.
+    """
+    import sys
+
+    if not media or len(media.genre or []) > 5:
+        return
+    if "test" in sys.argv or getattr(settings, "TESTING", False):
+        return
+    mtype = (media.media_type or "").strip().lower()
+    if mtype not in ("anime", "manga", "movie"):
+        return
+    ext_id = str(media.external_id or "").strip()
+    al_id = None
+    if ext_id.startswith("al_") and ext_id[3:].isdigit():
+        al_id = int(ext_id[3:])
+    elif mtype in ("anime", "manga") and ext_id.isdigit():
+        al_id = int(ext_id)
+    if not al_id:
+        return
+
+    cache_key = f"renote:tag_enrich:v1:{media.id}"
+    if cache.get(cache_key) is not None:
+        return
+
+    al_type = "MANGA" if mtype == "manga" else "ANIME"
+    gql = """
+    query ($id: Int!, $type: MediaType) {
+      Media(id: $id, type: $type) {
+        genres
+        tags {
+          name
+          rank
+          isMediaSpoiler
+        }
+      }
+    }
+    """
+    try:
+        resp = _SESSION.post(
+            "https://graphql.anilist.co",
+            json={"query": gql, "variables": {"id": al_id, "type": al_type}},
+            headers={"Content-Type": "application/json"},
+            timeout=(1.5, 3.0),
+        )
+        if resp.status_code == 200:
+            node = ((resp.json() or {}).get("data") or {}).get("Media") or {}
+            merged = _merge_anilist_genres_and_tags({
+                "genres": list(media.genre or []) + list(node.get("genres") or []),
+                "tags": node.get("tags") or [],
+            })
+            if len(merged) > len(media.genre or []):
+                media.genre = merged
+                media.save(update_fields=["genre"])
+        cache.set(cache_key, 1, timeout=86400)
+    except Exception:
+        cache.set(cache_key, 0, timeout=1800)
+
+
 def _parse_anilist_item(item, media_type):
     """Normalize a single AniList Media GraphQL node."""
     titles = item.get("title") or {}
@@ -239,7 +386,7 @@ def _parse_anilist_item(item, media_type):
         "media_image": img_url,
         "media_release_date": release_date,
         "media_rate": media_rate,
-        "genre": item.get("genres", []),
+        "genre": _merge_anilist_genres_and_tags(item),
     }
 
 
@@ -264,13 +411,13 @@ def search_anilist(query, media_type, genre=None, page=1, per_page=ANILIST_MAX_P
         )
 
     gql_query = """
-    query ($search: String, $type: MediaType, $genre: String, $page: Int, $perPage: Int, $sort: [MediaSort]) {
+    query ($search: String, $type: MediaType, $genre: String, $tag: String, $page: Int, $perPage: Int, $sort: [MediaSort]) {
       Page(page: $page, perPage: $perPage) {
         pageInfo {
           hasNextPage
           currentPage
         }
-        media(search: $search, type: $type, genre: $genre, sort: $sort) {
+        media(search: $search, type: $type, genre: $genre, tag: $tag, sort: $sort) {
           id
           title {
             english
@@ -289,12 +436,24 @@ def search_anilist(query, media_type, genre=None, page=1, per_page=ANILIST_MAX_P
           }
           averageScore
           genres
+          tags {
+            name
+            rank
+            isMediaSpoiler
+          }
         }
       }
     }
     """
     search_val = query.strip() if query and query.strip() else None
-    genre_val = genre.strip() if genre and genre.strip().lower() != "all" else None
+    raw_filter = genre.strip() if genre and genre.strip().lower() != "all" else None
+    genre_val = None
+    tag_val = None
+    if raw_filter:
+        if raw_filter.lower() in ANILIST_OFFICIAL_GENRES:
+            genre_val = raw_filter
+        else:
+            tag_val = raw_filter
     sort_val = ["SEARCH_MATCH", "POPULARITY_DESC"] if search_val else ["POPULARITY_DESC"]
 
     try:
@@ -306,6 +465,7 @@ def search_anilist(query, media_type, genre=None, page=1, per_page=ANILIST_MAX_P
                     "search": search_val,
                     "type": anilist_type,
                     "genre": genre_val,
+                    "tag": tag_val,
                     "page": page,
                     "perPage": per_page,
                     "sort": sort_val,
@@ -542,6 +702,11 @@ def search_jikan(query, media_type, genre=None, page=1, per_page=JIKAN_PER_PAGE)
 
     results = []
     for item in data:
+        jikan_tags = []
+        for field in ("genres", "explicit_genres", "themes", "demographics"):
+            for g in (item.get(field) or []):
+                if isinstance(g, dict) and g.get("name"):
+                    jikan_tags.append(g["name"])
         results.append({
             "external_id": str(item.get("mal_id")),
             "media_type": media_type,
@@ -550,7 +715,7 @@ def search_jikan(query, media_type, genre=None, page=1, per_page=JIKAN_PER_PAGE)
             "media_image": ((item.get("images") or {}).get("jpg") or {}).get("large_image_url") or "",
             "media_release_date": _parse_date((item.get("aired") or item.get("published") or {}).get("from")),
             "media_rate": item.get("score"),
-            "genre": [g.get("name") for g in (item.get("genres") or []) if isinstance(g, dict) and g.get("name")],
+            "genre": sanitize_genre_list(jikan_tags, max_items=35),
         })
 
     pagination = payload.get("pagination") or {}
@@ -633,13 +798,13 @@ def search_free_movies(query, genre=None, page=1, per_page=ANILIST_MAX_PER_PAGE)
     else:
         try:
             gql_query = """
-            query ($search: String, $genre: String, $page: Int, $perPage: Int, $sort: [MediaSort]) {
+            query ($search: String, $genre: String, $tag: String, $page: Int, $perPage: Int, $sort: [MediaSort]) {
               Page(page: $page, perPage: $perPage) {
                 pageInfo {
                   hasNextPage
                   currentPage
                 }
-                media(search: $search, genre: $genre, type: ANIME, format: MOVIE, sort: $sort) {
+                media(search: $search, genre: $genre, tag: $tag, type: ANIME, format: MOVIE, sort: $sort) {
                   id
                   title { english romaji native }
                   description
@@ -647,11 +812,19 @@ def search_free_movies(query, genre=None, page=1, per_page=ANILIST_MAX_PER_PAGE)
                   startDate { year month day }
                   averageScore
                   genres
+                  tags { name rank isMediaSpoiler }
                 }
               }
             }
             """
             search_val = q_clean_text or None
+            al_genre_val = None
+            al_tag_val = None
+            if genre_clean:
+                if genre_clean.lower() in ANILIST_OFFICIAL_GENRES:
+                    al_genre_val = genre_clean
+                else:
+                    al_tag_val = genre_clean
             sort_val = ["SEARCH_MATCH", "POPULARITY_DESC"] if search_val else ["POPULARITY_DESC"]
             resp = _SESSION.post(
                 "https://graphql.anilist.co",
@@ -659,7 +832,8 @@ def search_free_movies(query, genre=None, page=1, per_page=ANILIST_MAX_PER_PAGE)
                     "query": gql_query,
                     "variables": {
                         "search": search_val,
-                        "genre": genre_clean,
+                        "genre": al_genre_val,
+                        "tag": al_tag_val,
                         "page": page,
                         "perPage": per_page,
                         "sort": sort_val,
@@ -860,6 +1034,7 @@ def search_open_library(query, genre=None, page=1, per_page=OPEN_LIBRARY_PER_PAG
                     cover_id = item.get("cover_id")
                     year = item.get("first_publish_year")
                     img = f"https://covers.openlibrary.org/b/id/{cover_id}-L.jpg" if cover_id else ""
+                    raw_subjects = [genre_clean] + list(item.get("subject") or [])[:20]
                     results.append({
                         "external_id": item.get("key") or "",
                         "media_type": "novel",
@@ -868,7 +1043,7 @@ def search_open_library(query, genre=None, page=1, per_page=OPEN_LIBRARY_PER_PAG
                         "media_image": sanitize_image_url(img),
                         "media_release_date": _parse_date(str(year)) if year else None,
                         "media_rate": None,
-                        "genre": sanitize_genre_list([genre_clean]),
+                        "genre": sanitize_genre_list(raw_subjects, max_items=25),
                     })
                 work_count = payload.get("work_count")
                 if isinstance(work_count, int) and work_count > 0:
@@ -928,7 +1103,7 @@ def search_open_library(query, genre=None, page=1, per_page=OPEN_LIBRARY_PER_PAG
             for item in data[:per_page]:
                 cover_id = item.get("cover_i")
                 year = item.get("first_publish_year")
-                subjects = item.get("subject", [])[:5] if item.get("subject") else ([genre_clean] if genre_clean else [])
+                subjects = item.get("subject", [])[:20] if item.get("subject") else ([genre_clean] if genre_clean else [])
                 results.append({
                     "external_id": item.get("key") or "",
                     "media_type": "novel",
@@ -1022,11 +1197,181 @@ def search_local_catalog(query, media_type, genre=None, page=1, per_page=LOCAL_P
         )
 
 
+def search_deezer_music(query="", genre=None, page=1, per_page=25):
+    """Search tracks & singles via the keyless Deezer public Search API."""
+    page = _clamp_page(page, max_page=20)
+    per_page = max(1, min(int(per_page), 50))
+    q_clean = (query or "").strip()
+    g_clean = genre.strip() if genre and genre.strip().lower() != "all" else ""
+    term = f"{q_clean} {g_clean}".strip() or "Soundtrack"
+    index = (page - 1) * per_page
+
+    results = []
+    has_next = False
+    error = None
+
+    try:
+        resp = _SESSION.get(
+            "https://api.deezer.com/search",
+            params={"q": term, "index": index, "limit": per_page},
+            timeout=DEFAULT_TIMEOUT,
+        )
+        if resp.status_code == 200:
+            payload = resp.json() or {}
+            rows = payload.get("data") or []
+            for row in rows:
+                track_id = row.get("id")
+                title = (row.get("title") or "").strip()
+                artist_obj = row.get("artist") or {}
+                album_obj = row.get("album") or {}
+                artist = (artist_obj.get("name") or "").strip()
+                if not track_id or not title:
+                    continue
+                display_title = f"{title} — {artist}" if artist else title
+                art = (
+                    album_obj.get("cover_xl")
+                    or album_obj.get("cover_big")
+                    or album_obj.get("cover_medium")
+                    or artist_obj.get("picture_big")
+                    or ""
+                )
+                album_title = (album_obj.get("title") or "").strip()
+                duration = row.get("duration")
+                desc_parts = [f"Artist: {artist}" if artist else ""]
+                if album_title:
+                    desc_parts.append(f"Album: {album_title}")
+                if duration and str(duration).isdigit():
+                    mins, secs = divmod(int(duration), 60)
+                    desc_parts.append(f"{mins}:{secs:02d}")
+                genres = [g_clean] if g_clean else ["Music"]
+                results.append({
+                    "external_id": f"deezer-{track_id}",
+                    "media_type": "music",
+                    "media_title": display_title[:255],
+                    "media_description": " • ".join(p for p in desc_parts if p),
+                    "media_image": art,
+                    "media_release_date": None,
+                    "media_rate": None,
+                    "genre": genres,
+                })
+            has_next = bool(payload.get("next")) and page < 15
+        else:
+            logger.warning("Deezer search returned status %s", resp.status_code)
+            if page > 1:
+                has_next = True
+                error = "Music search returned an error. Please try again."
+    except Exception as e:
+        logger.warning("Deezer music search error: %s", e)
+        if page > 1:
+            has_next = True
+            error = "Couldn't reach music search right now. Please try again."
+
+    return _build_page_result(
+        results,
+        page=page,
+        per_page=per_page,
+        has_next_page=has_next,
+        provider="deezer",
+        total_count=None,
+        total_trusted=False,
+        default_media_type="music",
+        error=error,
+    )
+
+
+def search_music(query="", genre=None, page=1, per_page=25):
+    """Search music songs, singles, and albums via Apple iTunes Search API with safe pagination."""
+    page = _clamp_page(page, max_page=20)
+    per_page = max(1, min(int(per_page), 50))
+    q_clean = (query or "").strip()
+    g_clean = genre.strip() if genre and genre.strip().lower() != "all" else ""
+    term = f"{q_clean} {g_clean}".strip() or "Soundtrack"
+
+    offset = (page - 1) * per_page
+    results = []
+    seen_pairs = set()
+    has_next = False
+    error = None
+
+    try:
+        resp = _SESSION.get(
+            "https://itunes.apple.com/search",
+            params={
+                "term": term,
+                "media": "music",
+                "entity": "song,album",
+                "limit": per_page,
+                "offset": offset,
+            },
+            timeout=DEFAULT_TIMEOUT,
+        )
+        if resp.status_code == 200:
+            payload = resp.json() or {}
+            rows = payload.get("results") or []
+            for row in rows:
+                wrapper = (row.get("wrapperType") or "").lower()
+                is_track = wrapper == "track" or (row.get("trackId") and row.get("trackName"))
+                item_id = row.get("trackId") if is_track else (row.get("collectionId") or row.get("trackId"))
+                title = (row.get("trackName") if is_track else row.get("collectionName")) or row.get("collectionName") or row.get("trackName")
+                artist = (row.get("artistName") or "").strip()
+                if not item_id or not title:
+                    continue
+                dedupe_key = (title.strip().lower(), artist.lower(), "track" if is_track else "album")
+                if dedupe_key in seen_pairs:
+                    continue
+                seen_pairs.add(dedupe_key)
+                display_title = f"{title} — {artist}" if artist else title
+                art = (row.get("artworkUrl100") or row.get("artworkUrl60") or "").replace("100x100", "600x600")
+                rel_date = _parse_date((row.get("releaseDate") or "")[:10])
+                primary_genre = (row.get("primaryGenreName") or "").strip()
+                genres = [primary_genre] if primary_genre else ["Music"]
+                desc_parts = [f"Artist: {artist}" if artist else ""]
+                if is_track and row.get("collectionName") and row.get("collectionName") != title:
+                    desc_parts.append(f"Album: {row['collectionName']}")
+                elif not is_track and row.get("trackCount"):
+                    desc_parts.append(f"{row['trackCount']} tracks")
+                ext_prefix = "itunes-track" if is_track else "itunes"
+                results.append({
+                    "external_id": f"{ext_prefix}-{item_id}",
+                    "media_type": "music",
+                    "media_title": display_title[:255],
+                    "media_description": " • ".join(p for p in desc_parts if p),
+                    "media_image": art,
+                    "media_release_date": rel_date,
+                    "media_rate": None,
+                    "genre": genres,
+                })
+            has_next = len(rows) >= per_page and page < 10
+        else:
+            logger.warning("iTunes search returned status %s", resp.status_code)
+            if page > 1:
+                has_next = True
+                error = "Music search returned an error. Please try again."
+    except Exception as e:
+        logger.warning("Music search error: %s", e)
+        if page > 1:
+            has_next = True
+            error = "Couldn't reach music search right now. Please try again."
+
+    return _build_page_result(
+        results,
+        page=page,
+        per_page=per_page,
+        has_next_page=has_next,
+        provider="itunes",
+        total_count=None,
+        total_trusted=False,
+        default_media_type="music",
+        error=error,
+    )
+
+
 _VALID_PROVIDERS_BY_TYPE = {
     "anime": {"anilist", "kitsu", "jikan", "local"},
     "manga": {"anilist", "kitsu", "jikan", "local"},
     "movie": {"tmdb", "free_movies", "local"},
     "novel": {"open_library", "local"},
+    "music": {"itunes", "deezer", "local"},
 }
 
 
@@ -1044,6 +1389,10 @@ def _call_provider(provider, q, mtype, g, page):
         return search_free_movies(q, genre=g, page=page)
     if provider == "open_library":
         return search_open_library(q, genre=g, page=page)
+    if provider == "itunes":
+        return search_music(q, genre=g, page=page)
+    if provider == "deezer":
+        return search_deezer_music(q, genre=g, page=page)
     return search_local_catalog(q, mtype, genre=g, page=page)
 
 
@@ -1054,7 +1403,7 @@ def search_media_page(query="", media_type="anime", genre=None, page=1, preferre
     """
     q = (query or "").strip().lower()[:MAX_QUERY_LENGTH]
     mtype = (media_type or "anime").strip().lower()
-    if mtype not in ("anime", "manga", "movie", "novel"):
+    if mtype not in ("anime", "manga", "movie", "novel", "music"):
         mtype = "anime"
     g = (genre or "").strip()[:MAX_GENRE_LENGTH]
     if g.lower() == "all":
@@ -1077,7 +1426,7 @@ def search_media_page(query="", media_type="anime", genre=None, page=1, preferre
 
     query_hash = hashlib.sha256(f"{q}|{g.lower()}".encode("utf-8")).hexdigest()
     cache_provider = provider_hint or "auto"
-    cache_key = f"renote:search:v2:{mtype}:{cache_provider}:p{page}:{query_hash}"
+    cache_key = f"renote:search:v3:{mtype}:{cache_provider}:p{page}:{query_hash}"
 
     cached = cache.get(cache_key)
     if isinstance(cached, dict) and "results" in cached:
@@ -1102,6 +1451,27 @@ def search_media_page(query="", media_type="anime", genre=None, page=1, preferre
             page_payload = search_tmdb(q, genre=g, page=page)
         elif mtype == "novel":
             page_payload = search_open_library(q, genre=g, page=page)
+        elif mtype == "music":
+            page_payload = search_music(q, genre=g, page=page)
+            if page == 1 and len(page_payload["results"]) < 8:
+                deezer_page = search_deezer_music(q, genre=g, page=page)
+                if not page_payload["results"] and deezer_page["results"]:
+                    page_payload = deezer_page
+                elif deezer_page["results"]:
+                    seen_titles = {
+                        (r.get("media_title") or "").strip().lower()
+                        for r in page_payload["results"]
+                    }
+                    merged = list(page_payload["results"])
+                    for item in deezer_page["results"]:
+                        key = (item.get("media_title") or "").strip().lower()
+                        if key and key not in seen_titles:
+                            seen_titles.add(key)
+                            merged.append(item)
+                    page_payload["results"] = merged[:MAX_PAGE_ITEMS]
+                    page_payload["has_next_page"] = bool(
+                        page_payload.get("has_next_page") or deezer_page.get("has_next_page")
+                    )
     except Exception as e:
         logger.error("Unexpected search error for %s (page %s): %s", mtype, page, e, exc_info=True)
         page_payload = _build_page_result(

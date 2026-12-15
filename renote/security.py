@@ -158,8 +158,8 @@ def sanitize_image_url(url, max_length=500):
     return cleaned
 
 
-def sanitize_genre_list(raw_genres, max_items=15, max_item_len=40):
-    """Deduplicate, clean, and bound a list of genre strings."""
+def sanitize_genre_list(raw_genres, max_items=35, max_item_len=40):
+    """Deduplicate, clean, and bound a list of genre/tag strings."""
     if not isinstance(raw_genres, (list, tuple)):
         return []
     cleaned = []

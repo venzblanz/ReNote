@@ -10,8 +10,6 @@ from django.core.exceptions import ValidationError
 from .models import UserSettings
 from apps.user_profile.models import Profile, AVAILABLE_AVATARS
 from apps.accounts.models import User
-from apps.user_library_log.models import UserLibraryLog
-from apps.library.views import MEDIA_GENRES
 from django.http import JsonResponse
 from django.conf import settings
 from apps.library.management.commands.sync_db import run_database_sync
@@ -100,29 +98,8 @@ def settings_view(request):
         profile.save()
         invalidate_user_avatar_cache(request.user.pk)
 
-        settings_obj.dark_mode = request.POST.get('dark_mode') == 'on'
-        settings_obj.email_notification = request.POST.get('email_notification') == 'on'
-        settings_obj.save()
-
         messages.success(request, 'Settings saved successfully!')
         return redirect('user_settings:settings')
-
-    user_logs = UserLibraryLog.objects.filter(user=request.user).select_related('media')
-    genre_counts = {}
-    for log in user_logs:
-        for g in (log.media.genre or []):
-            if g and isinstance(g, str):
-                cleaned_g = g.strip()
-                if cleaned_g:
-                    genre_counts[cleaned_g] = genre_counts.get(cleaned_g, 0) + 1
-
-    favorite_genre = (
-        max(genre_counts.items(), key=lambda x: x[1])[0]
-        if genre_counts
-        else 'None yet'
-    )
-
-    all_genres = MEDIA_GENRES.get('all', [])
 
     can_cloud_sync = getattr(settings, 'IS_OFFLINE_CLIENT', False) and (
         request.user.is_staff or request.user.is_superuser
@@ -131,22 +108,25 @@ def settings_view(request):
     return render(request, 'user_settings/settings.html', {
         'settings_obj': settings_obj,
         'profile': profile,
-        'favorite_genre': favorite_genre,
-        'all_genres': all_genres,
         'is_offline_client': can_cloud_sync,
     })
 
 @login_required
 def deactivate_account_view(request):
-    """Deactivate user account (sets is_active=False; requires admin/support to reactivate)."""
+    """Deactivate user account (sets is_active=False; requires current password)."""
     if request.method == 'POST':
         limited, _ = is_rate_limited(request, 'account_deactivate', limit=10, window_seconds=300)
         if limited:
             messages.error(request, 'Too many requests. Please wait a few minutes.')
             return redirect('user_settings:settings')
+        current_pw = request.POST.get('current_password', '')
+        if not current_pw or not request.user.check_password(current_pw):
+            messages.error(request, 'Please enter your current password to deactivate your account.')
+            return redirect('user_settings:settings')
         user = request.user
         user.is_active = False
-        user.save()
+        user.save(update_fields=['is_active'])
+        invalidate_user_avatar_cache(user.pk)
         logout(request)
         messages.info(request, 'Your account has been deactivated. Contact support or an administrator to reactivate it.')
         return redirect('login:login')
@@ -154,17 +134,23 @@ def deactivate_account_view(request):
 
 @login_required
 def delete_account_view(request):
-    """Permanently delete user account and associated data."""
+    """Permanently delete user account and associated data (requires DELETE + current password)."""
     if request.method == 'POST':
         limited, _ = is_rate_limited(request, 'account_delete', limit=10, window_seconds=300)
         if limited:
             messages.error(request, 'Too many requests. Please wait a few minutes.')
             return redirect('user_settings:settings')
+        current_pw = request.POST.get('current_password', '')
         confirm_text = request.POST.get('confirm_delete', '').strip()
+        if not current_pw or not request.user.check_password(current_pw):
+            messages.error(request, 'Current password is incorrect. Account deletion cancelled.')
+            return redirect('user_settings:settings')
         if confirm_text == 'DELETE':
             user = request.user
+            user_pk = user.pk
             username = user.username
             logout(request)
+            invalidate_user_avatar_cache(user_pk)
             user.delete()
             messages.success(request, f'Account @{username} and all your library data have been permanently deleted.')
             return redirect('login:login')
