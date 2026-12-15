@@ -2071,23 +2071,37 @@ footer a:hover { color: var(--p-300); }
   justify-content: center;
   height: 36px;
   padding: 0 14px;
-  border-radius: 999px;
+  border-radius: 10px;
   font-size: 0.84rem;
   font-weight: 600;
   text-decoration: none;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
 .btn-primary-sm {
-  border: 0;
-  background: linear-gradient(135deg, #8B5CF6, #A855F7);
+  border: 1px solid #8B5CF6;
+  background: #7C3AED;
   color: #fff;
 }
 
+.btn-primary-sm:hover {
+  background: #6D28D9;
+  border-color: #7C3AED;
+}
+
 .btn-ghost-sm {
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #161520;
   color: #E2DCF5;
+}
+
+.btn-ghost-sm:hover {
+  background: #1F1E2C;
+  border-color: rgba(255, 255, 255, 0.22);
+  color: #fff;
 }
 
 /* Global Floating Background Import Notification (Matte Squircle) */
@@ -2354,14 +2368,53 @@ select option {
 .guest-header-badge {
   display: inline-flex;
   align-items: center;
-  padding: 4px 11px;
-  border-radius: 999px;
-  background: rgba(139, 92, 246, 0.14);
-  border: 1px solid rgba(139, 92, 246, 0.34);
-  color: #C4B5FD;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #A1A1AA;
   font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.03em;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+#guestHeader .guest-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 768px) {
+  #guestHeader .dash-header-inner {
+    gap: 10px;
+  }
+  #guestHeader .guest-header-badge {
+    display: none;
+  }
+  #guestHeader .guest-header-actions {
+    gap: 6px;
+  }
+  #guestHeader .guest-header-btn {
+    height: 34px;
+    padding: 0 12px;
+    border-radius: 9px;
+    font-size: 0.8rem;
+  }
+}
+
+@media (max-width: 520px) {
+  #guestHeader .guest-join-brand {
+    display: none;
+  }
+  #guestHeader .guest-header-btn {
+    height: 32px;
+    padding: 0 11px;
+    font-size: 0.78rem;
+  }
 }
 
 /* ============================================================================

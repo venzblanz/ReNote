@@ -10,9 +10,9 @@
       </a>
       <span class="guest-header-badge">Guest View</span>
     </div>
-    <div class="header-right">
-      <a href="{% url 'login:login' %}" class="btn-ghost-sm">Sign In</a>
-      <a href="{% url 'register:register' %}" class="btn-primary-sm">Join renote</a>
+    <div class="header-right guest-header-actions">
+      <a href="{% url 'login:login' %}" class="btn-ghost-sm guest-header-btn">Sign In</a>
+      <a href="{% url 'register:register' %}" class="btn-primary-sm guest-header-btn">Join<span class="guest-join-brand"> renote</span></a>
     </div>
   </div>
 </header>

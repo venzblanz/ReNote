@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:ital,wght@0,300..800;1,300..800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{% static 'css/shared/base.css' %}?v=3.0.22">
-<link rel="stylesheet" href="{% static 'css/user_settings/settings.css' %}?v=3.0.22">
+<link rel="stylesheet" href="{% static 'css/user_settings/settings.css' %}?v=3.0.23">
 </head>
 <body class="settings-body">
 
@@ -220,7 +220,8 @@
           <div class="sync-card">
             <div class="sync-card-info">
               <strong>Syncing your titles locally and on the cloud</strong>
-              <p>Pushes offline edits made on your phone to the cloud, and pulls any new edits as well you add online</p>
+              <p>Pushes offline edits made locally to the cloud, and pulls any new edits you add online.</p>
+              <p style="margin-top:6px;font-size:0.8rem;color:#A1A1AA;">Active database: <strong style="display:inline;font-size:0.8rem;color:#E4E4E7;">{% if active_db_mode == 'supabase' %}Cloud (Supabase — Online-First){% elif active_db_mode == 'sqlite_fallback' %}Local Offline (SQLite Fallback){% else %}Local (SQLite){% endif %}</strong></p>
             </div>
             <div class="sync-result-box" id="syncResultBox"></div>
             <button type="button" class="btn-auth sync-btn" id="btnSyncNow" data-url="{% url 'user_settings:sync' %}">
