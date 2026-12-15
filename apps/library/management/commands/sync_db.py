@@ -117,6 +117,7 @@ def run_database_sync():
                     rewatch_count = l_log.rewatch_count,
                     media_note = l_log.media_note,
                     is_favorite = l_log.is_favorite,
+                    is_secret = l_log.is_secret,
                     is_deleted = l_log.is_deleted,
                 )
                 remote_logs[key] = r_log
@@ -133,6 +134,7 @@ def run_database_sync():
                     rewatch_count = r_log.rewatch_count,
                     media_note = r_log.media_note,
                     is_favorite = r_log.is_favorite,
+                    is_secret = r_log.is_secret,
                     is_deleted = r_log.is_deleted,
                 )
                 local_logs[key] = l_log
@@ -146,6 +148,7 @@ def run_database_sync():
                 r_log.rewatch_count = l_log.rewatch_count
                 r_log.media_note = l_log.media_note
                 r_log.is_favorite = l_log.is_favorite
+                r_log.is_secret = l_log.is_secret
                 r_log.is_deleted = l_log.is_deleted
                 r_log.save(using='supabase')
                 stats['logs_synced'] += 1
@@ -156,6 +159,7 @@ def run_database_sync():
                 l_log.rewatch_count = r_log.rewatch_count
                 l_log.media_note = r_log.media_note
                 l_log.is_favorite = r_log.is_favorite
+                l_log.is_secret = r_log.is_secret
                 l_log.is_deleted = r_log.is_deleted
                 l_log.save(using='default')
                 stats['logs_synced'] += 1
@@ -163,23 +167,23 @@ def run_database_sync():
 
     local_items = {}
     for item in FolderItem.objects.using('default').select_related('folder__user', 'library_log__media').all():
-        key = (item.folder.user.username, item.folder.name, item.library_log.media.external_id, item.library_log.media.media_type)
+        key = (item.folder.user.username, item.folder.name, item.folder.is_secret, item.library_log.media.external_id, item.library_log.media.media_type)
         local_items[key] = item
 
     remote_items = {}
     for item in FolderItem.objects.using('supabase').select_related('folder__user', 'library_log__media').all():
-        key = (item.folder.user.username, item.folder.name, item.library_log.media.external_id, item.library_log.media.media_type)
+        key = (item.folder.user.username, item.folder.name, item.folder.is_secret, item.library_log.media.external_id, item.library_log.media.media_type)
         remote_items[key] = item
     
-    local_folders = {(f.user.username, f.name): f for f in LibraryFolder.objects.using('default').select_related('user').all()}
-    remote_folders = {(f.user.username, f.name): f for f in LibraryFolder.objects.using('supabase').select_related('user').all()}
+    local_folders = {(f.user.username, f.name, f.is_secret): f for f in LibraryFolder.objects.using('default').select_related('user').all()}
+    remote_folders = {(f.user.username, f.name, f.is_secret): f for f in LibraryFolder.objects.using('supabase').select_related('user').all()}
     all_folder_keys = set(local_folders.keys()).union(set(remote_folders.keys()))
     all_items_keys = set(local_items.keys()).union(set(remote_items.keys()))
     
     for key in all_folder_keys:
         l_f = local_folders.get(key)
         r_f = remote_folders.get(key)
-        username, folder_name = key
+        username, folder_name, folder_secret = key
         l_user = local_users.get(username)
         r_user = remote_users.get(username)
 
@@ -189,6 +193,9 @@ def run_database_sync():
                     user = r_user,
                     name = l_f.name,
                     description = l_f.description,
+                    visibility = l_f.visibility,
+                    share_token = l_f.share_token,
+                    is_secret = l_f.is_secret,
                     is_deleted = l_f.is_deleted,
                 )
                 remote_folders[key] = r_f
@@ -201,6 +208,9 @@ def run_database_sync():
                     user = l_user,
                     name = r_f.name,
                     description = r_f.description,
+                    visibility = r_f.visibility,
+                    share_token = r_f.share_token,
+                    is_secret = r_f.is_secret,
                     is_deleted = r_f.is_deleted
                 )
                 local_folders[key] = l_f
@@ -211,12 +221,18 @@ def run_database_sync():
             if l_f.updated_at and r_f.updated_at:
                 if r_f.updated_at > l_f.updated_at:
                     l_f.description = r_f.description
+                    l_f.visibility = r_f.visibility
+                    l_f.share_token = r_f.share_token
+                    l_f.is_secret = r_f.is_secret
                     l_f.is_deleted = r_f.is_deleted
                     l_f.save(using='default')
                     stats['folders_synced'] += 1
                     stats['pulled'] += 1
                 elif l_f.updated_at > r_f.updated_at:
                     r_f.description = l_f.description
+                    r_f.visibility = l_f.visibility
+                    r_f.share_token = l_f.share_token
+                    r_f.is_secret = l_f.is_secret
                     r_f.is_deleted = l_f.is_deleted
                     r_f.save(using='supabase')
                     stats['folders_synced'] += 1
@@ -225,10 +241,10 @@ def run_database_sync():
     for key in all_items_keys:
         l_item = local_items.get(key)
         r_item = remote_items.get(key)
-        username, folder_name, ext_id, mtype = key
+        username, folder_name, folder_secret, ext_id, mtype = key
 
-        r_folder = remote_folders.get((username, folder_name))
-        l_folder = local_folders.get((username, folder_name))
+        r_folder = remote_folders.get((username, folder_name, folder_secret))
+        l_folder = local_folders.get((username, folder_name, folder_secret))
         r_log = remote_logs.get((username, ext_id, mtype))
         l_log = local_logs.get((username, ext_id, mtype))
 
@@ -276,6 +292,8 @@ def run_database_sync():
                     bio = r_prof.bio,
                     profile_image = r_prof.profile_image,
                     data_privacy_consent = r_prof.data_privacy_consent,
+                    is_public = r_prof.is_public,
+                    share_token = r_prof.share_token,
                 )
                 stats['pulled'] += 1
         elif l_prof and not r_prof:
@@ -286,6 +304,8 @@ def run_database_sync():
                     bio = l_prof.bio,
                     profile_image = l_prof.profile_image,
                     data_privacy_consent = l_prof.data_privacy_consent,
+                    is_public = l_prof.is_public,
+                    share_token = l_prof.share_token,
                 )
                 stats['pushed'] += 1
         elif l_prof and r_prof:
@@ -294,6 +314,8 @@ def run_database_sync():
                 l_prof.bio = r_prof.bio
                 l_prof.profile_image = r_prof.profile_image
                 l_prof.data_privacy_consent = r_prof.data_privacy_consent
+                l_prof.is_public = r_prof.is_public
+                l_prof.share_token = r_prof.share_token
                 l_prof.save(using='default')
                 stats['pulled'] += 1
             elif l_prof.updated_at > r_prof.updated_at:
@@ -301,6 +323,8 @@ def run_database_sync():
                 r_prof.bio = l_prof.bio
                 r_prof.profile_image = l_prof.profile_image
                 r_prof.data_privacy_consent = l_prof.data_privacy_consent
+                r_prof.is_public = l_prof.is_public
+                r_prof.share_token = l_prof.share_token
                 r_prof.save(using='supabase')
                 stats['pushed'] += 1
 
@@ -320,6 +344,7 @@ def run_database_sync():
                     user = l_user,
                     dark_mode = r_sett.dark_mode,
                     email_notification = r_sett.email_notification,
+                    secret_pin_hash = r_sett.secret_pin_hash,
                 )
                 stats['pulled'] += 1
         elif l_sett and not r_sett:
@@ -328,17 +353,20 @@ def run_database_sync():
                     user = r_user,
                     dark_mode = l_sett.dark_mode,
                     email_notification = l_sett.email_notification,
+                    secret_pin_hash = l_sett.secret_pin_hash,
                 )
                 stats['pushed'] += 1
         elif l_sett and r_sett:
             if l_sett.updated_at > r_sett.updated_at:
                 r_sett.dark_mode = l_sett.dark_mode
                 r_sett.email_notification = l_sett.email_notification
+                r_sett.secret_pin_hash = l_sett.secret_pin_hash
                 r_sett.save(using='supabase')
                 stats['pushed'] += 1
             elif r_sett.updated_at > l_sett.updated_at:
                 l_sett.dark_mode = r_sett.dark_mode
                 l_sett.email_notification = r_sett.email_notification
+                l_sett.secret_pin_hash = r_sett.secret_pin_hash
                 l_sett.save(using='default')
                 stats['pulled'] += 1
 
