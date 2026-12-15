@@ -107,9 +107,9 @@ class HomeSecurityRegressionTests(TestCase):
             )
 
         self.client.force_login(self.user)
-        # Warm avatar cache first, then assert home_view executes only 3 queries total
+        # Warm avatar & secret-pin cache first, then assert home_view executes bounded O(1) queries
         self.client.get(reverse("home:home"))
-        with self.assertNumQueries(3):
+        with self.assertNumQueries(5):
             resp = self.client.get(reverse("home:home"))
         self.assertEqual(resp.status_code, 200)
         html = resp.content.decode("utf-8")
@@ -127,3 +127,50 @@ class HomeSecurityRegressionTests(TestCase):
             HTTP_X_FORWARDED_FOR="1.2.3.4, 198.51.100.42",
         )
         self.assertEqual(get_client_ip(req), "198.51.100.42")
+
+    def test_home_secret_isolation_picker_folders_music_and_suggestions(self):
+        from apps.user_library_log.models import FolderItem, LibraryFolder
+
+        m_norm = Media.objects.create(external_id="hn-1", media_type="anime", media_title="Normal Hero", genre=["Action"])
+        m_music = Media.objects.create(external_id="hm-1", media_type="music", media_title="City Pop OST", genre=["J-Pop"])
+        m_sec = Media.objects.create(external_id="hs-1", media_type="anime", media_title="Hidden Secret Show", genre=["Action"])
+        m_cand = Media.objects.create(external_id="hc-1", media_type="anime", media_title="Action Match Pick", genre=["Action"], media_rate=8.9)
+
+        log_norm = UserLibraryLog.objects.create(user=self.user, media=m_norm, status="watching", personal_rate=5, is_secret=False)
+        UserLibraryLog.objects.create(user=self.user, media=m_music, status="listening", is_secret=False)
+        UserLibraryLog.objects.create(user=self.user, media=m_sec, status="completed", is_secret=True)
+
+        folder = LibraryFolder.objects.create(user=self.user, name="Weekend Watch", is_secret=False)
+        FolderItem.objects.create(folder=folder, library_log=log_norm)
+
+        self.client.force_login(self.user)
+        r_normal = self.client.get(reverse("home:home"))
+        self.assertEqual(r_normal.status_code, 200)
+        html_norm = r_normal.content.decode("utf-8")
+        self.assertIn("Normal Hero", html_norm)
+        self.assertIn("City Pop OST", html_norm)
+        self.assertIn("Weekend Watch", html_norm)
+        self.assertNotIn("Suggested for You", html_norm)
+        self.assertNotIn("Hidden Secret Show", html_norm)
+        self.assertIn('"music": 1', html_norm)
+
+        # Suggested for You lives on Add a Title page (not Dashboard) and still excludes secret titles
+        r_add = self.client.get(reverse("library:add"))
+        self.assertEqual(r_add.status_code, 200)
+        html_add = r_add.content.decode("utf-8")
+        self.assertIn("Suggested for You", html_add)
+        self.assertIn("Action Match Pick", html_add)
+        self.assertNotIn("Hidden Secret Show", html_add)
+
+        # Mobile deep-link manifests for QR codes return valid JSON
+        self.assertEqual(self.client.get(reverse("assetlinks_json")).status_code, 200)
+        aasa = self.client.get(reverse("apple_app_site_association"))
+        self.assertEqual(aasa.status_code, 200)
+        self.assertIn("applinks", aasa.json())
+
+        # Unlock Secret Mode and verify isolation switches strictly to secret items
+        self.client.post(reverse("user_settings:secret_mode"), {"action": "setup_pin", "pin": "4321"})
+        r_secret = self.client.get(reverse("home:home"))
+        html_sec = r_secret.content.decode("utf-8")
+        self.assertIn("Hidden Secret Show", html_sec)
+        self.assertNotIn("Normal Hero", html_sec)

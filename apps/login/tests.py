@@ -24,19 +24,24 @@ class PasswordResetTests(TestCase):
 
     @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
     def test_password_reset_success_sends_email(self):
-        """Test submitting valid user email generates and sends reset email."""
-        response = self.client.post(self.reset_url, {"email": "testuser@example.com"})
+        """Test submitting valid username looks up linked email and sends clean email without username."""
+        response = self.client.post(self.reset_url, {"username": "testuser"})
         self.assertRedirects(response, self.reset_done_url)
         self.assertEqual(len(mail.outbox), 1)
         sent_email = mail.outbox[0]
         self.assertEqual(sent_email.to, ["testuser@example.com"])
         self.assertIn("Reset your password", sent_email.subject)
         self.assertIn("reset/", sent_email.body)
+        self.assertNotIn("testuser", sent_email.body)
+        if sent_email.alternatives:
+            html_body = sent_email.alternatives[0][0]
+            self.assertNotIn("testuser", html_body)
+            self.assertNotIn("linear-gradient", html_body)
 
     @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
-    def test_password_reset_nonexistent_email(self):
-        """Nonexistent email redirects to done without sending email or leaking user existence."""
-        response = self.client.post(self.reset_url, {"email": "nobody@example.com"})
+    def test_password_reset_nonexistent_username(self):
+        """Nonexistent username redirects to done without sending email or leaking user existence."""
+        response = self.client.post(self.reset_url, {"username": "nobody_exists_here"})
         self.assertRedirects(response, self.reset_done_url)
         self.assertEqual(len(mail.outbox), 0)
 
@@ -51,7 +56,7 @@ class PasswordResetTests(TestCase):
         mock_send.side_effect = TimeoutError("Connection to SMTP port timed out")
 
         with self.assertLogs("apps.login.forms", level="ERROR") as cm:
-            response = self.client.post(self.reset_url, {"email": "testuser@example.com"})
+            response = self.client.post(self.reset_url, {"username": "testuser"})
 
         self.assertRedirects(response, self.reset_done_url)
         self.assertTrue(any("Failed to send password reset email" in log for log in cm.output))
@@ -81,9 +86,9 @@ class AuthRateLimitAndUsernameValidationTests(TestCase):
     def test_password_reset_rate_limiting_returns_429(self):
         url = reverse("login:password_reset")
         for _ in range(3):
-            resp = self.client.post(url, {"email": "valid_user1@example.com"})
+            resp = self.client.post(url, {"username": "valid_user1"})
             self.assertEqual(resp.status_code, 302)
-        resp_blocked = self.client.post(url, {"email": "valid_user1@example.com"})
+        resp_blocked = self.client.post(url, {"username": "valid_user1"})
         self.assertEqual(resp_blocked.status_code, 429)
 
     def test_register_rejects_unicode_spoof_and_rate_limits(self):
