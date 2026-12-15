@@ -11,8 +11,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:ital,wght@0,300..800;1,300..800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{% static 'css/shared/base.css' %}">
-<link rel="stylesheet" href="{% static 'css/user_settings/settings.css' %}">
+<link rel="stylesheet" href="{% static 'css/shared/base.css' %}?v=3.0.22">
+<link rel="stylesheet" href="{% static 'css/user_settings/settings.css' %}?v=3.0.22">
 </head>
 <body class="settings-body">
 
@@ -45,12 +45,14 @@
         </svg>
         <span>Profile</span>
       </button>
-      <button type="button" class="settings-nav-item" data-section="notifications">
+      <button type="button" class="settings-nav-item" data-section="preferences">
         <svg class="settings-tab-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
-          <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+          <rect x="3" y="3" width="7" height="7" rx="1"/>
+          <rect x="14" y="3" width="7" height="7" rx="1"/>
+          <rect x="3" y="14" width="7" height="7" rx="1"/>
+          <rect x="14" y="14" width="7" height="7" rx="1"/>
         </svg>
-        <span>Notifications</span>
+        <span>Preferences</span>
       </button>
       <button type="button" class="settings-nav-item" data-section="privacy">
         <svg class="settings-tab-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -90,16 +92,6 @@
           <input type="email" id="acc-email" name="email" value="{{ user.email }}" required autocomplete="email">
           <small class="field-hint">Used for password resets and updates. Changing your email requires your current password below.</small>
         </div>
-        <div class="divider"></div>
-        <label class="toggle-row">
-          <span>
-            <strong>Dark mode</strong>
-            <small>Active dark violet-obsidian theme across all pages.</small>
-          </span>
-          <span class="toggle">
-            <input type="checkbox" name="dark_mode" {% if settings_obj.dark_mode %}checked{% endif %}><i></i>
-          </span>
-        </label>
         <div class="divider"></div>
         <h3>Change Password</h3>
         <p class="section-desc">Leave these fields blank unless you wish to update your password.</p>
@@ -149,40 +141,77 @@
           <textarea id="prof-bio" name="bio" rows="4" maxlength="200" placeholder="Tell people what genres, media, and stories you're into…">{{ profile.bio|default:'' }}</textarea>
           <span class="char-count" id="bioCount">0 / 200</span>
         </div>
+      </div>
+      <div class="settings-section" id="section-preferences" data-section="preferences">
+        <h2>Display &amp; Activity Preferences</h2>
+        <p class="section-desc">Choose how your library and folders display by default, or inspect your full activity log.</p>
         <div class="field">
-          <label>Favorite Genre (Derived from your Library)</label>
-          <div class="derived-genre-box">
-            <span class="genre-pill-highlight">{{ favorite_genre }}</span>
-            <span class="genre-auto-badge">Auto-Calculated from Stats</span>
+          <label for="prefDefaultListView">Default Library &amp; Folder View Style</label>
+          <select id="prefDefaultListView" class="settings-select">
+            <option value="grid">Poster Grid (Default)</option>
+            <option value="list-detailed">List with Image</option>
+            <option value="list-compact">Compact List with Thumbnail</option>
+            <option value="list-text">Title-Only List</option>
+          </select>
+          <small class="field-hint">Applied immediately to My Library and all Folder item lists on this device.</small>
+        </div>
+        <div class="divider"></div>
+        <div class="danger-card" style="border-color: rgba(255,255,255,0.09); background: #14141A;">
+          <div>
+            <strong>Notifications &amp; Activity Feed</strong>
+            <small>View all background imports, alerts, and recent updates across your library.</small>
           </div>
-          <small class="field-hint">Your favorite genre is dynamically computed based on which genre appears most in your library titles.</small>
+          <a href="{% url 'library:notifications_page' %}" class="btn-secondary">Open Notifications</a>
         </div>
       </div>
-      <div class="settings-section" id="section-notifications" data-section="notifications">
-        <h2>Notifications & Alerts</h2>
-        <p class="section-desc">Control which updates and reminders renote sends to your email.</p>
-        <label class="toggle-row">
-          <span>
-            <strong>Email Notifications & Weekly Recap</strong>
-            <small>Receive periodic updates on your reading/watching stats and important account notifications.</small>
-          </span>
-          <span class="toggle">
-            <input type="checkbox" name="email_notification" {% if settings_obj.email_notification %}checked{% endif %}><i></i>
-          </span>
-        </label>
-      </div>
       <div class="settings-section" id="section-privacy" data-section="privacy">
-        <h2>Privacy & Data</h2>
-        <p class="section-desc">Control your data storage consents and privacy preferences.</p>
+        <h2>Privacy &amp; Data</h2>
+        <p class="section-desc">Control your data storage consents and Incognito Mode passcode.</p>
         <label class="toggle-row">
           <span>
-            <strong>Data Privacy & Activity Consent</strong>
+            <strong>Data Privacy &amp; Activity Consent</strong>
             <small>Consent to storing your library logs, ratings, rewatch counts, and notes securely in your account database.</small>
           </span>
           <span class="toggle">
             <input type="checkbox" name="data_privacy_consent" {% if profile.data_privacy_consent %}checked{% endif %}><i></i>
           </span>
         </label>
+        <div class="secret-mode-card" id="secretModePanel" data-url="{% url 'user_settings:secret_mode' %}" data-has-pin="{% if has_secret_pin %}1{% else %}0{% endif %}" data-unlocked="{% if secret_mode_active %}1{% else %}0{% endif %}">
+          <div class="secret-mode-card-head">
+            <div>
+              <strong>Incognito Mode</strong>
+              <small>Protect private library entries and hidden folders behind your own PIN or passcode. When locked, incognito titles are completely hidden across Dashboard, Library, Folders, Profile, and Picks.</small>
+            </div>
+            <span class="secret-status-badge {% if secret_mode_active %}is-unlocked{% elif has_secret_pin %}is-locked{% endif %}" id="secretModeBadge">
+              {% if secret_mode_active %}Unlocked{% elif has_secret_pin %}PIN Locked{% else %}Not Set{% endif %}
+            </span>
+          </div>
+          <div class="secret-mode-fields">
+            {% if has_secret_pin %}
+              <div class="field">
+                <label for="secretCurrentPinInput">Current PIN / Passcode</label>
+                <input type="password" id="secretCurrentPinInput" autocomplete="off" maxlength="24" placeholder="Enter current PIN to change or disable">
+              </div>
+            {% endif %}
+            <div class="field">
+              <label for="secretNewPinInput">{% if has_secret_pin %}New PIN / Passcode{% else %}Set PIN / Passcode (4–24 chars){% endif %}</label>
+              <input type="password" id="secretNewPinInput" autocomplete="new-password" maxlength="24" placeholder="At least 4 characters">
+            </div>
+          </div>
+          <div class="secret-mode-actions">
+            <button type="button" class="btn-auth" id="saveSecretPinBtn">{% if has_secret_pin %}Update PIN &amp; Unlock{% else %}Enable Incognito Mode{% endif %}</button>
+            {% if secret_mode_active %}
+              <button type="button" class="btn-secondary" id="lockSecretModeBtn">Lock Incognito Mode</button>
+            {% elif has_secret_pin %}
+              <button type="button" class="btn-secondary" id="unlockSecretModeSettingsBtn">Unlock with PIN</button>
+            {% endif %}
+            {% if has_secret_pin %}
+              <button type="button" class="btn-danger" id="disableSecretModeBtn">Remove PIN</button>
+            {% endif %}
+            <a href="{% url 'library:import_export' %}" class="btn-secondary">Import / Sync / Export</a>
+          </div>
+          <p class="secret-mode-feedback" id="secretModeFeedback" role="status" aria-live="polite"></p>
+        </div>
       </div>
       {% if is_offline_client %}
         <div class="settings-section" id="section-sync" data-section="sync">
@@ -229,16 +258,27 @@
     </form>
   </div>
 </div>
-<form method="post" action="{% url 'user_settings:deactivate' %}" id="deactivateAccountForm" style="display:none;">
-  {% csrf_token %}
-</form>
+<div class="modal-overlay" id="deactivateModal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="deactivateModalTitle">
+    <h2 id="deactivateModalTitle">Deactivate your account?</h2>
+    <p>Sign-in will be disabled until reactivated by support. Enter your current password to confirm.</p>
+    <form method="post" action="{% url 'user_settings:deactivate' %}" id="deactivateAccountForm">
+      {% csrf_token %}
+      <input type="password" id="deactivatePasswordInput" name="current_password" class="modal-input" placeholder="Current password" autocomplete="current-password" required>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" id="cancelDeactivate">Cancel</button>
+        <button type="submit" class="btn-danger" id="confirmDeactivate" disabled>Deactivate account</button>
+      </div>
+    </form>
+  </div>
+</div>
 <div class="modal-overlay" id="deleteModal">
-
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="deleteModalTitle">
     <h2 id="deleteModalTitle">Delete your account?</h2>
-    <p>This will permanently delete your account, all library items, personal notes, ratings, and stats. Type <strong>DELETE</strong> below to confirm.</p>
+    <p>This will permanently delete your account, all library items, personal notes, and ratings. Enter your current password and type <strong>DELETE</strong> below to confirm.</p>
     <form method="post" action="{% url 'user_settings:delete' %}" id="deleteAccountForm">
       {% csrf_token %}
+      <input type="password" id="deletePasswordInput" name="current_password" class="modal-input" placeholder="Current password" autocomplete="current-password" required style="margin-bottom: 10px;">
       <input type="text" id="deleteConfirmInput" name="confirm_delete" class="modal-input" placeholder="Type DELETE" autocomplete="off">
       <div class="modal-actions">
         <button type="button" class="btn-secondary" id="cancelDelete">Cancel</button>
@@ -249,7 +289,7 @@
 </div>
 <div class="toast" id="toast">Changes saved</div>
 
-<script src="{% static 'js/user_settings/settings.js' %}"></script>
+<script src="{% static 'js/user_settings/settings.js' %}?v=3.0.22"></script>
 
 {% include 'shared/mobile_nav.html' with active_nav='settings' %}
 

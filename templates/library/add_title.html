@@ -12,9 +12,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:ital,wght@0,300..800;1,300..800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{% static 'css/shared/base.css' %}">
-<link rel="stylesheet" href="{% static 'css/library/library.css' %}">
-<link rel="stylesheet" href="{% static 'css/library/add_title.css' %}?v=2">
+<link rel="stylesheet" href="{% static 'css/shared/base.css' %}?v=3.0.22">
+<link rel="stylesheet" href="{% static 'css/library/library.css' %}?v=3.0.22">
+<link rel="stylesheet" href="{% static 'css/library/add_title.css' %}?v=3.0.22">
 </head>
 <body>
 
@@ -23,7 +23,7 @@
   <header class="watchlist-header">
     <div class="watchlist-header-text">
       <h1 class="watchlist-title">Add a Title</h1>
-      <p class="watchlist-subtitle">Search and add anime, manga, movies, or novels to your collection</p>
+      <p class="watchlist-subtitle">Search and add anime, manga, movies, novels, or music to your collection</p>
     </div>
   </header>
 
@@ -33,6 +33,7 @@
       <button type="button" class="watchlist-status-btn {% if media_type == 'manga' %}active{% endif %}" data-media-type="manga">Manga</button>
       <button type="button" class="watchlist-status-btn {% if media_type == 'movie' %}active{% endif %}" data-media-type="movie">Movies</button>
       <button type="button" class="watchlist-status-btn {% if media_type == 'novel' %}active{% endif %}" data-media-type="novel">Novels</button>
+      <button type="button" class="watchlist-status-btn {% if media_type == 'music' %}active{% endif %}" data-media-type="music">Music</button>
     </div>
   </div>
 
@@ -76,6 +77,7 @@
             <option value="manga" {% if media_type == 'manga' %}selected{% endif %}>Manga</option>
             <option value="movie" {% if media_type == 'movie' %}selected{% endif %}>Movie</option>
             <option value="novel" {% if media_type == 'novel' %}selected{% endif %}>Novel</option>
+            <option value="music" {% if media_type == 'music' %}selected{% endif %}>Music</option>
           </select>
         </div>
         <div class="watchlist-filter-item">
@@ -152,28 +154,11 @@
             </div>
           {% endfor %}
         </div>
-        <div class="catalog-results-footer" id="catalogResultsFooter" {% if not results %}hidden{% endif %}>
-          <p class="catalog-status-text" id="catalogStatusText">
-            {{ results|length }} title{% if results|length != 1 %}s{% endif %} loaded
+        <div class="catalog-results-footer renote-pagination-bar" id="catalogResultsFooter" {% if not results %}hidden{% endif %}>
+          <p class="catalog-status-text library-count-summary" id="catalogStatusText">
+            Page {{ initial_search_state.page|default:1 }} · {{ results|length }} title{% if results|length != 1 %}s{% endif %} shown
           </p>
-          <div class="catalog-footer-actions">
-            <button
-              type="button"
-              class="catalog-load-more-btn"
-              id="catalogLoadMoreBtn"
-              {% if not initial_search_state.has_next_page %}hidden{% endif %}
-            >
-              Load more
-            </button>
-          </div>
-          <p class="catalog-end-notice" id="catalogEndNotice" {% if initial_search_state.has_next_page %}hidden{% endif %}>
-            {% if initial_search_state.depth_limit_reached %}
-              End of available catalog results ({{ results|length }} titles loaded).
-            {% else %}
-              You've reached the end of the results.
-            {% endif %}
-          </p>
-          <div id="catalogScrollSentinel" class="catalog-scroll-sentinel" aria-hidden="true"></div>
+          <nav class="renote-page-controls" id="catalogPageControls" aria-label="Search results pagination"></nav>
         </div>
       {% else %}
         <p class="empty-state">
@@ -184,9 +169,65 @@
       <p class="empty-state">Pick a media type and search for something to add, or pick a genre above to explore titles.</p>
     {% endif %}
   </div>
-</div>
-<div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
+  {% if suggested_titles %}
+  <section class="add-suggestions-shelf" id="suggestedShelf" {% if query or genre %}hidden{% endif %}>
+    <div class="suggestions-shelf-header">
+      <div class="suggestions-heading-col">
+        <h2 class="suggestions-shelf-title">Suggested for You</h2>
+        <p class="suggestions-taste-line">
+          Tailored to your <strong>{{ taste_profile.persona }}</strong> taste{% if taste_profile.top_affinities %} · Top genres: {% for aff in taste_profile.top_affinities|slice:":4" %}{{ aff.genre }}{% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}
+        </p>
+      </div>
+      <div class="watchlist-status-pills suggestions-type-tabs" id="suggestTypeFilter" role="group" aria-label="Filter suggestions by type">
+        <button type="button" class="watchlist-status-btn suggest-filter-pill active" data-suggest-type="all">All</button>
+        <button type="button" class="watchlist-status-btn suggest-filter-pill" data-suggest-type="anime">Anime</button>
+        <button type="button" class="watchlist-status-btn suggest-filter-pill" data-suggest-type="manga">Manga</button>
+        <button type="button" class="watchlist-status-btn suggest-filter-pill" data-suggest-type="movie">Movies</button>
+        <button type="button" class="watchlist-status-btn suggest-filter-pill" data-suggest-type="novel">Novels</button>
+        <button type="button" class="watchlist-status-btn suggest-filter-pill" data-suggest-type="music">Music</button>
+      </div>
+    </div>
+    <div class="results-grid suggestions-poster-grid" id="suggestionsPosterGrid">
+      {% for item in suggested_titles %}
+        <article class="result-card suggestion-poster-card" data-suggest-type="{{ item.media_type|lower }}">
+          <div class="cover" data-type="{{ item.media_type }}">
+            {% if item.image %}
+              <img src="{{ item.image }}" alt="{{ item.title }}" loading="lazy" decoding="async" width="230" height="345" onerror="this.onerror=null; this.src='{% static 'images/hero_character_purple.jpg' %}';">
+            {% else %}
+              <div class="cover-placeholder">{{ item.title }}</div>
+            {% endif %}
+          </div>
+          <div class="card-body">
+            <h3 class="card-title" title="{{ item.title }}">{{ item.title }}</h3>
+            <div class="card-meta">
+              {% if item.media_rate %}
+                <span class="card-rating">★ {{ item.media_rate }}</span>
+              {% endif %}
+              <span class="suggest-match-text">{{ item.match_pct }}% match</span>
+            </div>
+            <p class="card-desc suggest-reason-desc">{{ item.reason }}</p>
+            <form method="post" action="{% url 'library:save' %}" class="add-form js-suggest-save-form">
+              {% csrf_token %}
+              <input type="hidden" name="external_id" value="{{ item.save_payload.external_id }}">
+              <input type="hidden" name="media_type" value="{{ item.save_payload.media_type }}">
+              <input type="hidden" name="media_title" value="{{ item.save_payload.media_title }}">
+              <input type="hidden" name="media_description" value="{{ item.save_payload.media_description }}">
+              <input type="hidden" name="media_image" value="{{ item.save_payload.media_image }}">
+              <input type="hidden" name="media_rate" value="{{ item.save_payload.media_rate }}">
+              {% for g in item.save_payload.genre %}
+                <input type="hidden" name="genre" value="{{ g }}">
+              {% endfor %}
+              <button type="submit" class="btn-add">Add to library</button>
+            </form>
+          </div>
+        </article>
+      {% endfor %}
+    </div>
+    <p class="empty-state" id="suggestionsFilterEmpty" style="display:none; margin-top:14px;">No suggestions in this category yet — try searching above to add more titles.</p>
+  </section>
+  {% endif %}
+</div>
 <button type="button" class="back-to-top-btn" id="backToTopBtn" aria-label="Back to top" title="Back to top">
   <svg class="back-to-top-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
     <path d="M18 15l-6-6-6 6"/>
@@ -194,12 +235,10 @@
   <span>Back to top</span>
 </button>
 
-<script src="{% static 'js/library/library.js' %}"></script>
-
 {{ media_genres|json_script:"mediaGenresData" }}
 {{ initial_search_state|json_script:"initialSearchState" }}
 
-<script src="{% static 'js/library/add_title.js' %}?v=2"></script>
+<script src="{% static 'js/library/add_title.js' %}?v=3.0.22"></script>
 
 {% include 'shared/mobile_nav.html' with active_nav='add' %}
 

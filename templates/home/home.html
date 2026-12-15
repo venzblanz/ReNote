@@ -11,8 +11,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:ital,wght@0,300..800;1,300..800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="{% static 'css/shared/base.css' %}">
-  <link rel="stylesheet" href="{% static 'css/home/home.css' %}">
+  <link rel="stylesheet" href="{% static 'css/shared/base.css' %}?v=3.0.22">
+  <link rel="stylesheet" href="{% static 'css/home/home.css' %}?v=3.0.22">
 </head>
 <body class="dash-body">
 
@@ -58,7 +58,7 @@
             {% if featured_log %}
               <a href="{% url 'library:detail' featured_log.media.id %}" id="billboardTitleLink">{{ featured_log.media.media_title }}</a>
             {% else %}
-              <span>Welcome to Your Media Vault</span>
+              <span>Welcome to Your Media Library</span>
             {% endif %}
           </h1>
 
@@ -68,7 +68,7 @@
             <span class="dango-bullet">•</span>
             <span id="dangoMetaStatus">{{ featured_log.status|upper|default:'COMPLETED' }}</span>
             <span class="dango-bullet">•</span>
-            <span id="dangoMetaEpisodes">{% if featured_log.rewatch_count %}{{ featured_log.rewatch_count }} REWATCH{{ featured_log.rewatch_count|pluralize:"ES" }}{% else %}COMPLETED{% endif %}</span>
+            <span id="dangoMetaEpisodes">{% if top_favorites_data %}{{ top_favorites_data.0.rewatches_str }}{% else %}READY{% endif %}</span>
           </div>
 
           <!-- Meta Line 2: Genres / Genres / ★ Rate Pill -->
@@ -76,13 +76,11 @@
             <span class="dango-genres-text" id="dangoGenresText">
               {% if featured_log and featured_log.media.genre %}
                 {% for g in featured_log.media.genre|slice:":3" %}{{ g|title }}  /  {% endfor %}
-              {% else %}
-                Action  /  Adventure  /  Fantasy  /  
               {% endif %}
             </span>
             <span class="dango-rate-pill" id="billboardRate">
               <span class="dango-star">★</span>
-              <span id="dangoRateVal">{{ featured_log.personal_rate|default:'5.0' }}</span>
+              <span id="dangoRateVal">{% if featured_log and featured_log.personal_rate %}{{ featured_log.personal_rate }}{% else %}—{% endif %}</span>
             </span>
           </div>
 
@@ -163,7 +161,10 @@
   <!-- Format / Category Navigation Strip Directly Below Hero (Matching Dango) -->
   <section class="dango-strip-section">
     <nav class="dango-format-strip" id="filterTabs" aria-label="Format navigation">
-      <button type="button" class="dango-format-tab active" data-filter="anime">
+      <button type="button" class="dango-format-tab active" data-filter="all">
+        <span>All</span>
+      </button>
+      <button type="button" class="dango-format-tab" data-filter="anime">
         <svg class="tab-glyph-svg" width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M5 3l14 9-14 9V3z"/></svg>
         <span>Anime</span>
       </button>
@@ -179,8 +180,9 @@
         <svg class="tab-glyph-svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="15" rx="2" ry="2"></rect><polyline points="17 2 12 7 7 2"></polyline></svg>
         <span>TV &amp; Movies</span>
       </button>
-      <button type="button" class="dango-format-tab" data-filter="all">
-        <span>All</span>
+      <button type="button" class="dango-format-tab" data-filter="music">
+        <svg class="tab-glyph-svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle></svg>
+        <span>Music</span>
       </button>
     </nav>
   </section>
@@ -233,7 +235,7 @@
                       <span class="stars unrated">Unrated</span>
                     {% endif %}
                     {% if log.rewatch_count %}
-                      <span class="rewatch">{{ log.rewatch_count }} rewatch{{ log.rewatch_count|pluralize }}</span>
+                      <span class="rewatch">{{ log.rewatch_count }} rewatch{{ log.rewatch_count|pluralize:"es" }}</span>
                     {% else %}
                       <span class="rewatch-zero">0 rewatches</span>
                     {% endif %}
@@ -273,6 +275,9 @@
                 {% if novel_count > 0 %}
                   <div><span class="dot dot-novel"></span> Novels ({{ novel_pct }}%)</div>
                 {% endif %}
+                {% if music_count > 0 %}
+                  <div><span class="dot dot-music"></span> Music ({{ music_pct }}%)</div>
+                {% endif %}
               </div>
             </div>
             <div class="stats-total-chip">Total in library: <strong>{{ total_count }}</strong></div>
@@ -303,7 +308,7 @@
                 <li>
                   <span class="lb-rank">0{{ forloop.counter }}</span>
                   <span class="lb-title"><a href="{% url 'library:detail' item.media.id %}" class="lb-title-link">{{ item.media.media_title }}</a><span>{{ item.media.media_type|title }}</span></span>
-                  <span class="lb-count">{{ item.rewatch_count }} rewatch{{ item.rewatch_count|pluralize }}</span>
+                  <span class="lb-count">{{ item.rewatch_count }} rewatch{{ item.rewatch_count|pluralize:"es" }}</span>
                 </li>
               {% endfor %}
             </ol>
@@ -319,7 +324,7 @@
     <div class="footer-left">
       <span>© 2026 </span>
       <span class="footer-brand">renote</span>
-      <span class="footer-version">v2.0.0</span>
+      <span class="footer-version">v{{ app_version|default:'3.0.0' }}</span>
       <span class="footer-copy">Decide what to watch next. Made for myself 💗</span>
       <span class="footer-github-link"><a href="https://github.com/venzblanz" target="_blank" rel="noopener noreferrer">venzblanz</a></span>
     </div>
@@ -368,6 +373,7 @@
         <button type="button" class="filter-chip" data-val="manga">Manga</button>
         <button type="button" class="filter-chip" data-val="movie">Movie</button>
         <button type="button" class="filter-chip" data-val="novel">Novel</button>
+        <button type="button" class="filter-chip" data-val="music">Music</button>
       </div>
       <select id="modalFilterType" hidden>
         <option value="all" selected>All</option>
@@ -375,6 +381,7 @@
         <option value="manga">Manga</option>
         <option value="movie">Movie</option>
         <option value="novel">Novel</option>
+        <option value="music">Music</option>
       </select>
     </div>
 
@@ -397,6 +404,26 @@
       </select>
     </div>
 
+    {% if picker_folders_data %}
+    <div class="picker-chips-section">
+      <label class="picker-section-label">Folder</label>
+      <div class="picker-filter-chips picker-folder-chips" id="folderChips" role="group" aria-label="Filter by folder">
+        <button type="button" class="filter-chip active" data-val="all">All Library</button>
+        {% for f in picker_folders_data %}
+          <button type="button" class="filter-chip folder-chip" data-val="{{ f.id }}" title="{{ f.name }} ({{ f.count }})">
+            <span class="folder-chip-name">{{ f.name }}</span>
+            <span class="folder-chip-count">{{ f.count }}</span>
+          </button>
+        {% endfor %}
+      </div>
+      <input type="hidden" id="modalFilterFolder" value="all">
+    </div>
+    {% else %}
+      <input type="hidden" id="modalFilterFolder" value="all">
+    {% endif %}
+
+    <div class="picker-pool-meta" id="pickerPoolMeta" aria-live="polite"></div>
+
     <div class="picker-sheet-actions">
       <button type="button" class="btn-roll-pick" id="spinPickBtn">
         <span>Roll Title</span>
@@ -405,10 +432,112 @@
   </div>
 </div>
 
+{% if show_onboarding_import %}
+<div class="onboard-backdrop" id="onboardingImportModal" hidden>
+  <div class="onboard-dialog" role="dialog" aria-modal="true" aria-labelledby="onboardTitle">
+    <div class="onboard-top">
+      <div>
+        <h2 id="onboardTitle">Bring your history</h2>
+        <p class="onboard-sub">Already track these somewhere else? Bring your whole list in at once.</p>
+      </div>
+      <button type="button" class="onboard-skip-top" id="onboardSkipTopBtn">Skip</button>
+    </div>
+    <div class="onboard-grid">
+      <a href="{% url 'library:import_export' %}?service=letterboxd" class="onboard-svc">
+        <span class="ie-svc-icon svc-letterboxd">LB</span>
+        <span class="onboard-svc-copy"><strong>Letterboxd</strong><span>Films watched, ratings &amp; dates</span></span>
+        <span class="onboard-arrow">›</span>
+      </a>
+      <a href="{% url 'library:import_export' %}?service=tvtime" class="onboard-svc">
+        <span class="ie-svc-icon svc-tvtime">T</span>
+        <span class="onboard-svc-copy"><strong>TV Time</strong><span>Shows, watched episodes &amp; movies</span></span>
+        <span class="onboard-arrow">›</span>
+      </a>
+      <a href="{% url 'library:import_export' %}?service=trakt" class="onboard-svc">
+        <span class="ie-svc-icon svc-trakt">TR</span>
+        <span class="onboard-svc-copy"><strong>Trakt</strong><span>Movies, shows &amp; ratings</span></span>
+        <span class="onboard-arrow">›</span>
+      </a>
+      <a href="{% url 'library:import_export' %}?service=simkl" class="onboard-svc">
+        <span class="ie-svc-icon svc-simkl">S</span>
+        <span class="onboard-svc-copy"><strong>Simkl</strong><span>Movies, shows, anime &amp; episodes</span></span>
+        <span class="onboard-arrow">›</span>
+      </a>
+      <a href="{% url 'library:import_export' %}?service=netflix" class="onboard-svc">
+        <span class="ie-svc-icon svc-netflix">N</span>
+        <span class="onboard-svc-copy"><strong>Netflix</strong><span>Films and shows you watched</span></span>
+        <span class="onboard-arrow">›</span>
+      </a>
+      <a href="{% url 'library:import_export' %}?service=imdb" class="onboard-svc">
+        <span class="ie-svc-icon svc-imdb">IMDb</span>
+        <span class="onboard-svc-copy"><strong>IMDb</strong><span>Ratings, watchlist &amp; lists</span></span>
+        <span class="onboard-arrow">›</span>
+      </a>
+      <a href="{% url 'library:import_export' %}?service=goodreads" class="onboard-svc">
+        <span class="ie-svc-icon svc-goodreads">g</span>
+        <span class="onboard-svc-copy"><strong>Goodreads</strong><span>Books, ratings, shelves &amp; dates</span></span>
+        <span class="onboard-arrow">›</span>
+      </a>
+      <a href="{% url 'library:import_export' %}?service=storygraph" class="onboard-svc">
+        <span class="ie-svc-icon svc-storygraph">SG</span>
+        <span class="onboard-svc-copy"><strong>StoryGraph</strong><span>Books, star ratings &amp; read dates</span></span>
+        <span class="onboard-arrow">›</span>
+      </a>
+      <a href="{% url 'library:import_export' %}?service=hardcover" class="onboard-svc">
+        <span class="ie-svc-icon svc-hardcover">HC</span>
+        <span class="onboard-svc-copy"><strong>Hardcover</strong><span>Books, ratings &amp; statuses</span></span>
+        <span class="onboard-arrow">›</span>
+      </a>
+      <a href="{% url 'library:import_export' %}?service=anilist" class="onboard-svc">
+        <span class="ie-svc-icon svc-anilist">AL</span>
+        <span class="onboard-svc-copy"><strong>AniList</strong><span>Anime &amp; manga lists, scores &amp; progress</span></span>
+        <span class="onboard-arrow">›</span>
+      </a>
+      <a href="{% url 'library:import_export' %}?service=mal_xml" class="onboard-svc">
+        <span class="ie-svc-icon svc-mal">MAL</span>
+        <span class="onboard-svc-copy"><strong>MyAnimeList</strong><span>Anime &amp; manga lists, scores &amp; dates</span></span>
+        <span class="onboard-arrow">›</span>
+      </a>
+      <a href="{% url 'library:import_export' %}?service=spotify_csv" class="onboard-svc">
+        <span class="ie-svc-icon svc-music">♫</span>
+        <span class="onboard-svc-copy"><strong>Spotify / YouTube Music</strong><span>Playlists &amp; tracks via CSV</span></span>
+        <span class="onboard-arrow">›</span>
+      </a>
+    </div>
+    <div class="onboard-footer">
+      <a href="{% url 'library:import_export' %}?service=notes" class="onboard-notes-link">Or paste from your own notes →</a>
+      <button type="button" class="onboard-skip-btn" id="onboardSkipBtn">Skip this step</button>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  var modal = document.getElementById('onboardingImportModal');
+  if (!modal) return;
+  var KEY = 'renote_onboarding_dismissed_{{ request.user.pk }}';
+  try {
+    if (localStorage.getItem(KEY) === '1') return;
+  } catch (e) {}
+  modal.hidden = false;
+  document.body.classList.add('modal-open');
+  function dismiss() {
+    modal.hidden = true;
+    document.body.classList.remove('modal-open');
+    try { localStorage.setItem(KEY, '1'); } catch (e) {}
+  }
+  var b1 = document.getElementById('onboardSkipBtn');
+  var b2 = document.getElementById('onboardSkipTopBtn');
+  if (b1) b1.addEventListener('click', dismiss);
+  if (b2) b2.addEventListener('click', dismiss);
+  modal.addEventListener('click', function (e) { if (e.target === modal) dismiss(); });
+})();
+</script>
+{% endif %}
+
 {{ top_favorites_data|json_script:"topFavoritesData" }}
 {{ picker_items_data|json_script:"pickerLibraryData" }}
 {{ home_counts|json_script:"homeCountsData" }}
-<script src="{% static 'js/home/home.js' %}"></script>
+<script src="{% static 'js/home/home.js' %}?v=3.0.22"></script>
 
 {% include 'shared/mobile_nav.html' with active_nav='home' %}
 

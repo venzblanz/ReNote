@@ -1,0 +1,427 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>Import Job #{{ job.id }} — renote</title>
+  {% include 'shared/seo_meta.html' with meta_title="Import Job Details - renote" noindex=True %}
+  <link rel="icon" type="image/png" href="{% static 'images/renote_lotus_tab.png' %}?v=3">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:ital,wght@0,300..800;1,300..800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'css/shared/base.css' %}?v=3.0.22">
+  <link rel="stylesheet" href="{% static 'css/library/import_export.css' %}?v=3.0.22">
+</head>
+<body class="library-page">
+
+{% include 'shared/dash_header.html' with active_nav='library' %}
+
+<main class="ie-shell"
+      id="ieJobDetailShell"
+      data-job-id="{{ job.id }}"
+      data-job-status="{{ job.status }}"
+      data-job-endpoint="{% url 'library:import_job_detail' job.id %}"
+      data-job-media-type="{{ job.media_type }}"
+      data-undo-url="{% url 'library:import_job_undo' job.id %}"
+      data-add-url="{% url 'library:add' %}">
+  <header class="ie-header">
+    <div>
+      <span class="ie-eyebrow">IMPORT JOB #{{ job.id }}</span>
+      <h1 class="ie-title">{{ job.source_label }}{% if job.folder_name %} · {{ job.folder_name }}{% endif %}</h1>
+      <p class="ie-subtitle">
+        Started {{ job.created_at|date:"M d, Y · H:i" }} · Format: {{ job.media_type|title }}
+        {% if job.folder_url %} · <a href="{{ job.folder_url }}" style="color:#C4B5FD; text-decoration:none; font-weight:600;">Open {{ job.folder_name }} →</a>{% endif %}
+        {% if job.undone_at %} · Undone {{ job.undone_at|date:"M d, Y · H:i" }}{% endif %}
+      </p>
+    </div>
+    <div class="ie-header-actions" id="ieJobHeaderActions">
+      <a href="{% url 'library:import_history' %}" class="ie-btn-ghost">← All Import Jobs</a>
+      {% if can_cancel %}
+        <form method="post" action="{% url 'library:import_job_cancel' job.id %}" id="ieJobCancelForm" onsubmit="return confirm('Cancel this running import? Titles already added will stay in your library until you undo them.');">
+          {% csrf_token %}
+          <input type="hidden" name="redirect_back" value="detail">
+          <button type="submit" class="btn-undo-sm">Cancel Import</button>
+        </form>
+      {% endif %}
+      {% if can_undo %}
+        <form method="post" action="{% url 'library:import_job_undo' job.id %}" id="ieJobUndoForm" onsubmit="return confirm('Undo this import? Only the {{ still_present_count }} title(s) still in your library from this import will be removed.');">
+          {% csrf_token %}
+          <button type="submit" class="btn-undo-sm">Undo This Import</button>
+        </form>
+      {% endif %}
+    </div>
+  </header>
+
+  {% if messages %}
+    <div class="ie-messages">
+      {% for message in messages %}
+        <p class="flash-message {{ message.tags }}">{{ message }}</p>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  <!-- Live Progress Strip (auto-hidden once finished) -->
+  <section class="ie-live-card" id="ieJobLiveStrip" {% if job.status != 'queued' and job.status != 'running' %}hidden{% endif %}>
+    <div class="ie-live-head">
+      <strong id="ieJobLiveHeading">Live Import Progress</strong>
+      <span class="ie-meta-muted" id="ieJobLivePct">0%</span>
+    </div>
+    <p class="ie-live-sub" id="ieJobLiveCurrent">{{ job.current_label|default:"Matching titles in the background…" }}</p>
+    <div class="renote-import-track"><div class="renote-import-fill" id="ieJobLiveFill" style="width:0%;"></div></div>
+  </section>
+
+  <!-- Flat Summary Bar -->
+  <section class="ie-summary-grid" style="margin-bottom: 24px;">
+    <div class="ie-summary-stat">
+      <span class="ie-summary-label">Status</span>
+      <span class="ie-status-text ie-status-{{ job.status }}" id="ieJobStatusVal">{{ job.status|title }}</span>
+    </div>
+    <div class="ie-summary-stat">
+      <span class="ie-summary-label">Processed</span>
+      <strong id="ieJobProcessedVal">{{ job.processed_items }} / {{ job.total_items }}</strong>
+    </div>
+    <div class="ie-summary-stat">
+      <span class="ie-summary-label">Added</span>
+      <strong class="ie-stat-added" id="ieJobAddedVal">+{{ job.added_items }}</strong>
+    </div>
+    <div class="ie-summary-stat">
+      <span class="ie-summary-label">Skipped (Existing)</span>
+      <strong id="ieJobSkippedVal">{{ job.skipped_items }}</strong>
+    </div>
+    <div class="ie-summary-stat">
+      <span class="ie-summary-label">Unresolved</span>
+      <strong id="ieJobUnresolvedVal">{{ job.failed_items }}</strong>
+    </div>
+  </section>
+
+  <!-- Filterable Processed / Added / Skipped / Unresolved Section (Open Canvas, No Nested Cards) -->
+  <section class="ie-job-items-section" aria-live="polite">
+    <div class="ie-job-tabs-row">
+      <div class="ie-job-tabs" id="ieJobOutcomeTabs" role="tablist" aria-label="Filter import items">
+        <button type="button" class="ie-job-tab active" data-outcome="all" id="ieJobTabAll" role="tab" aria-selected="true">
+          All Processed ({{ all_tab_count }})
+        </button>
+        <button type="button" class="ie-job-tab" data-outcome="added" id="ieJobTabAdded" role="tab" aria-selected="false">
+          Added ({{ added_entries|length }})
+        </button>
+        <button type="button" class="ie-job-tab" data-outcome="skipped" id="ieJobTabSkipped" role="tab" aria-selected="false">
+          Skipped ({{ skipped_tab_count }})
+        </button>
+        <button type="button" class="ie-job-tab" data-outcome="unresolved" id="ieJobTabUnresolved" role="tab" aria-selected="false">
+          Unresolved ({{ unresolved_entries|length }})
+        </button>
+      </div>
+      {% if legacy_inferred %}
+        <span class="ie-meta-muted">Added titles recovered from import timeframe.</span>
+      {% endif %}
+    </div>
+
+    <ul class="ie-job-rows" id="ieJobRowsList">
+      {% for entry in processed_entries %}
+        <li class="ie-job-row outcome-{{ entry.outcome }} {% if entry.outcome == 'added' and not entry.still_in_library %}is-removed{% endif %}" data-outcome="{{ entry.outcome }}">
+          <div class="ie-job-row-left">
+            {% if entry.image %}
+              <img src="{{ entry.image }}" alt="{{ entry.title }}" class="ie-job-thumb" loading="lazy">
+            {% else %}
+              <div class="ie-job-thumb ie-job-thumb-empty">★</div>
+            {% endif %}
+            <div class="ie-job-row-info">
+              {% if entry.media_id %}
+                <a href="{% url 'library:detail' entry.media_id %}?back={{ request.get_full_path|urlencode }}" class="ie-job-row-title">{{ entry.title }}</a>
+              {% else %}
+                <span class="ie-job-row-title">{{ entry.title }}</span>
+              {% endif %}
+              <span class="ie-job-row-sub">
+                {{ entry.media_type|title }}{% if entry.status %} · {{ entry.status|title }}{% endif %}
+                {% if entry.outcome == 'added' and not entry.still_in_library %} · Removed / Undone{% endif %}
+              </span>
+            </div>
+          </div>
+          <div class="ie-job-row-right">
+            {% if entry.outcome == 'added' %}
+              <span class="ie-outcome-tag tag-added">Added</span>
+            {% elif entry.outcome == 'skipped' %}
+              <span class="ie-outcome-tag tag-skipped">Skipped · Already in Library</span>
+            {% else %}
+              <span class="ie-outcome-tag tag-unresolved">Unresolved</span>
+              <a href="{% url 'library:add' %}?q={{ entry.title|urlencode }}&media_type={{ job.media_type }}" class="ie-btn-ghost ie-btn-xs">Search Manually</a>
+            {% endif %}
+          </div>
+        </li>
+      {% endfor %}
+      {% if legacy_skipped_missing %}
+        <li class="ie-job-row outcome-skipped" data-outcome="skipped">
+          <div class="ie-job-row-left">
+            <div class="ie-job-thumb ie-job-thumb-empty">•</div>
+            <div class="ie-job-row-info">
+              <span class="ie-job-row-title">{{ legacy_skipped_missing }} existing title{{ legacy_skipped_missing|pluralize }} already in your library</span>
+              <span class="ie-job-row-sub">Skipped during an earlier import before per-title skip names were saved. New imports list every skipped title individually.</span>
+            </div>
+          </div>
+          <div class="ie-job-row-right">
+            <span class="ie-outcome-tag tag-skipped">Skipped · Existing</span>
+          </div>
+        </li>
+      {% endif %}
+    </ul>
+
+    <p class="ie-card-desc" id="ieJobFilterEmpty" style="{% if processed_entries or legacy_skipped_missing %}display:none;{% endif %} padding: 18px 0;">
+      {% if job.status == 'queued' or job.status == 'running' %}
+        Import is running live — processed titles will appear here automatically as they match.
+      {% elif job.skipped_items > 0 %}
+        This older import skipped {{ job.skipped_items }} existing title{{ job.skipped_items|pluralize }} before per-title skip logging was enabled.
+      {% else %}
+        No titles in this category.
+      {% endif %}
+    </p>
+  </section>
+</main>
+
+<script>
+(function () {
+  var shell = document.getElementById('ieJobDetailShell');
+  var tabsWrap = document.getElementById('ieJobOutcomeTabs');
+  var rowsList = document.getElementById('ieJobRowsList');
+  var emptyEl = document.getElementById('ieJobFilterEmpty');
+  if (!shell || !tabsWrap || !rowsList) return;
+
+  var activeOutcome = 'all';
+  var tabs = Array.from(tabsWrap.querySelectorAll('.ie-job-tab'));
+
+  function applyFilter() {
+    var rows = Array.from(rowsList.querySelectorAll('.ie-job-row'));
+    var shown = 0;
+    rows.forEach(function (row) {
+      var match = activeOutcome === 'all' || row.dataset.outcome === activeOutcome;
+      row.style.display = match ? '' : 'none';
+      if (match) shown += 1;
+    });
+    if (emptyEl) emptyEl.style.display = shown === 0 ? 'block' : 'none';
+  }
+
+  tabs.forEach(function (tab) {
+    tab.addEventListener('click', function () {
+      activeOutcome = tab.dataset.outcome || 'all';
+      tabs.forEach(function (t) {
+        var isActive = t === tab;
+        t.classList.toggle('active', isActive);
+        t.setAttribute('aria-selected', isActive ? 'true' : 'false');
+      });
+      applyFilter();
+    });
+  });
+
+  function titleCase(str) {
+    return String(str || '').replace(/\b\w/g, function (c) { return c.toUpperCase(); });
+  }
+
+  function buildRowEl(entry, defaultMediaType, addUrl) {
+    var li = document.createElement('li');
+    li.className = 'ie-job-row outcome-' + entry.outcome + (entry.outcome === 'added' && entry.still_in_library === false ? ' is-removed' : '');
+    li.dataset.outcome = entry.outcome;
+
+    var left = document.createElement('div');
+    left.className = 'ie-job-row-left';
+
+    if (entry.image) {
+      var img = document.createElement('img');
+      img.src = entry.image;
+      img.alt = entry.title || '';
+      img.className = 'ie-job-thumb';
+      img.loading = 'lazy';
+      left.appendChild(img);
+    } else {
+      var ph = document.createElement('div');
+      ph.className = 'ie-job-thumb ie-job-thumb-empty';
+      ph.textContent = '★';
+      left.appendChild(ph);
+    }
+
+    var info = document.createElement('div');
+    info.className = 'ie-job-row-info';
+
+    if (entry.media_id && entry.media_url) {
+      var a = document.createElement('a');
+      a.href = entry.media_url;
+      a.className = 'ie-job-row-title';
+      a.textContent = entry.title || 'Untitled';
+      info.appendChild(a);
+    } else {
+      var sp = document.createElement('span');
+      sp.className = 'ie-job-row-title';
+      sp.textContent = entry.title || 'Untitled';
+      info.appendChild(sp);
+    }
+
+    var sub = document.createElement('span');
+    sub.className = 'ie-job-row-sub';
+    var parts = [titleCase(entry.media_type || defaultMediaType)];
+    if (entry.status) parts.push(titleCase(entry.status));
+    if (entry.outcome === 'added' && entry.still_in_library === false) parts.push('Removed / Undone');
+    sub.textContent = parts.join(' · ');
+    info.appendChild(sub);
+
+    left.appendChild(info);
+    li.appendChild(left);
+
+    var right = document.createElement('div');
+    right.className = 'ie-job-row-right';
+
+    var tag = document.createElement('span');
+    if (entry.outcome === 'added') {
+      tag.className = 'ie-outcome-tag tag-added';
+      tag.textContent = 'Added';
+      right.appendChild(tag);
+    } else if (entry.outcome === 'skipped') {
+      tag.className = 'ie-outcome-tag tag-skipped';
+      tag.textContent = 'Skipped · Already in Library';
+      right.appendChild(tag);
+    } else {
+      tag.className = 'ie-outcome-tag tag-unresolved';
+      tag.textContent = 'Unresolved';
+      right.appendChild(tag);
+
+      var searchLink = document.createElement('a');
+      searchLink.href = addUrl + '?q=' + encodeURIComponent(entry.title || '') + '&media_type=' + encodeURIComponent(defaultMediaType || 'anime');
+      searchLink.className = 'ie-btn-ghost ie-btn-xs';
+      searchLink.textContent = 'Search Manually';
+      right.appendChild(searchLink);
+    }
+
+    li.appendChild(right);
+    return li;
+  }
+
+  var initialStatus = shell.dataset.jobStatus || '';
+  var endpoint = shell.dataset.jobEndpoint || '';
+  var pollTimer = null;
+  var lastSignature = '';
+
+  function ensureUndoButton(job) {
+    var actions = document.getElementById('ieJobHeaderActions');
+    if (!actions) return;
+    var cancelForm = document.getElementById('ieJobCancelForm');
+    if (cancelForm) cancelForm.hidden = !job.can_cancel;
+
+    var existingUndo = document.getElementById('ieJobUndoForm');
+    if (job.can_undo && !existingUndo) {
+      var form = document.createElement('form');
+      form.method = 'post';
+      form.action = shell.dataset.undoUrl || job.undo_url || '';
+      form.id = 'ieJobUndoForm';
+      form.addEventListener('submit', function (e) {
+        var count = job.still_present_count || job.added_items || 0;
+        if (!window.confirm('Undo this import? Only the ' + count + ' title(s) still in your library from this import will be removed.')) {
+          e.preventDefault();
+        }
+      });
+      var csrfVal = (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
+      var csrfInput = document.createElement('input');
+      csrfInput.type = 'hidden';
+      csrfInput.name = 'csrfmiddlewaretoken';
+      csrfInput.value = csrfVal;
+      var btn = document.createElement('button');
+      btn.type = 'submit';
+      btn.className = 'btn-undo-sm';
+      btn.textContent = 'Undo This Import';
+      form.appendChild(csrfInput);
+      form.appendChild(btn);
+      actions.appendChild(form);
+    } else if (!job.can_undo && existingUndo) {
+      existingUndo.hidden = true;
+    }
+  }
+
+  function renderLiveJob(job) {
+    if (!job) return;
+    var isRunning = job.status === 'queued' || job.status === 'running';
+    var total = Math.max(1, job.total_items || 1);
+    var pct = Math.min(100, Math.round(((job.processed_items || 0) / total) * 100));
+
+    var statusEl = document.getElementById('ieJobStatusVal');
+    if (statusEl) {
+      statusEl.className = 'ie-status-text ie-status-' + job.status;
+      statusEl.textContent = titleCase(job.status);
+    }
+    var procEl = document.getElementById('ieJobProcessedVal');
+    if (procEl) procEl.textContent = (job.processed_items || 0) + ' / ' + (job.total_items || 0);
+    var addedEl = document.getElementById('ieJobAddedVal');
+    if (addedEl) addedEl.textContent = '+' + (job.added_items || 0);
+    var skippedEl = document.getElementById('ieJobSkippedVal');
+    if (skippedEl) skippedEl.textContent = String(job.skipped_items || 0);
+    var unresEl = document.getElementById('ieJobUnresolvedVal');
+    if (unresEl) unresEl.textContent = String(job.failed_items || 0);
+
+    var liveStrip = document.getElementById('ieJobLiveStrip');
+    var livePct = document.getElementById('ieJobLivePct');
+    var liveCur = document.getElementById('ieJobLiveCurrent');
+    var liveFill = document.getElementById('ieJobLiveFill');
+    if (liveStrip) liveStrip.hidden = !isRunning;
+    if (livePct) livePct.textContent = pct + '%';
+    if (liveCur) liveCur.textContent = job.current_label || 'Matching titles in the background…';
+    if (liveFill) liveFill.style.width = pct + '%';
+
+    var addedList = Array.isArray(job.added_entries) ? job.added_entries : [];
+    var skippedList = Array.isArray(job.skipped_entries) ? job.skipped_entries : [];
+    var unresList = Array.isArray(job.unresolved_entries) ? job.unresolved_entries : [];
+
+    var tabAll = document.getElementById('ieJobTabAll');
+    var tabAdded = document.getElementById('ieJobTabAdded');
+    var tabSkipped = document.getElementById('ieJobTabSkipped');
+    var tabUnres = document.getElementById('ieJobTabUnresolved');
+    if (tabAll) tabAll.textContent = 'All Processed (' + (job.all_tab_count != null ? job.all_tab_count : (addedList.length + skippedList.length + unresList.length)) + ')';
+    if (tabAdded) tabAdded.textContent = 'Added (' + addedList.length + ')';
+    if (tabSkipped) tabSkipped.textContent = 'Skipped (' + (job.skipped_tab_count != null ? job.skipped_tab_count : skippedList.length) + ')';
+    if (tabUnres) tabUnres.textContent = 'Unresolved (' + unresList.length + ')';
+
+    var sig = [job.status, job.processed_items, addedList.length, skippedList.length, unresList.length].join(':');
+    if (sig !== lastSignature) {
+      lastSignature = sig;
+      var frag = document.createDocumentFragment();
+      var allItems = addedList.concat(skippedList, unresList);
+      allItems.forEach(function (entry) {
+        frag.appendChild(buildRowEl(entry, job.media_type || shell.dataset.jobMediaType, shell.dataset.addUrl || '/library/add/'));
+      });
+      rowsList.innerHTML = '';
+      rowsList.appendChild(frag);
+      if (emptyEl && !isRunning && allItems.length === 0) {
+        emptyEl.textContent = 'No titles were recorded for this import job.';
+      }
+      applyFilter();
+    }
+
+    ensureUndoButton(job);
+
+    if (!isRunning && pollTimer) {
+      clearInterval(pollTimer);
+      pollTimer = null;
+    }
+  }
+
+  async function pollJobDetail() {
+    if (!endpoint || document.hidden) return;
+    try {
+      var res = await fetch(endpoint, { credentials: 'same-origin' });
+      if (!res.ok) return;
+      var data = await res.json();
+      if (data && data.ok && data.job) {
+        renderLiveJob(data.job);
+      }
+    } catch (_err) {}
+  }
+
+  if (initialStatus === 'queued' || initialStatus === 'running') {
+    pollJobDetail();
+    pollTimer = setInterval(pollJobDetail, 1800);
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden && pollTimer) pollJobDetail();
+    });
+  }
+})();
+</script>
+
+{% include 'shared/mobile_nav.html' with active_nav='library' %}
+</body>
+</html>

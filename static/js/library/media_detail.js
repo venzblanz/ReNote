@@ -76,6 +76,7 @@ document.addEventListener("DOMContentLoaded", () => {
       setFavoriteUi(Boolean(res.is_favorite));
       if (wasActive && !res.is_favorite) {
         showToast({
+          key: "favorite-toggle",
           message: "Removed from Favorites",
           onUndo: async () => {
             const undoRes = await postLogUpdate({ action: "toggle_favorite" });
@@ -144,6 +145,8 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
+  let statusSeq = 0;
+
   statusBtns.forEach((btn) => {
     btn.addEventListener("click", async () => {
       const prevBtn = Array.from(statusBtns).find((b) => b.classList.contains("active"));
@@ -151,21 +154,25 @@ document.addEventListener("DOMContentLoaded", () => {
       const newStatus = btn.dataset.status;
       if (prevStatus === newStatus) return;
 
+      const seq = ++statusSeq;
       applyStatusUi(newStatus);
       const res = await postLogUpdate({ action: "set_status", status: newStatus });
+      if (seq !== statusSeq) return; // superseded by a newer status click
       if (!res || !res.success) {
         if (prevStatus) applyStatusUi(prevStatus);
-        showToast({ message: "Could not update status — reverted.", type: "error" });
+        showToast({ key: "status-change", message: "Could not update status — reverted.", type: "error" });
         return;
       }
 
       if (prevStatus) {
         showToast({
+          key: "status-change",
           message: `Status changed to ${btn.textContent.trim()}`,
           onUndo: async () => {
+            const undoSeq = ++statusSeq;
             applyStatusUi(prevStatus);
             const undoRes = await postLogUpdate({ action: "set_status", status: prevStatus });
-            if (!undoRes || !undoRes.success) {
+            if (undoSeq === statusSeq && (!undoRes || !undoRes.success)) {
               applyStatusUi(newStatus);
             }
           },
@@ -211,6 +218,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     if (triggerUndoToast && prevRating > 0 && nextRating === 0) {
       showToast({
+        key: "rating-change",
         message: "Rating cleared",
         onUndo: async () => {
           currentRating = prevRating;

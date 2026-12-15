@@ -74,14 +74,32 @@ function clearDirty() {
   }
 }
 
+const initialAvatarValue = selectedAvatarInput ? selectedAvatarInput.value : "";
+const initialAvatarSrc = avatarPreview ? avatarPreview.src : "";
+
 if (settingsForm) {
-  settingsForm.addEventListener("input", markDirty);
-  settingsForm.addEventListener("change", markDirty);
+  settingsForm.addEventListener("input", (e) => {
+    if (e.target && e.target.closest && (e.target.closest("#secretModePanel") || e.target.id === "prefDefaultListView")) return;
+    markDirty();
+  });
+  settingsForm.addEventListener("change", (e) => {
+    if (e.target && e.target.closest && (e.target.closest("#secretModePanel") || e.target.id === "prefDefaultListView")) return;
+    markDirty();
+  });
 }
 
 if (discardBtn && settingsForm) {
   discardBtn.addEventListener("click", () => {
     settingsForm.reset();
+    if (selectedAvatarInput) {
+      selectedAvatarInput.value = initialAvatarValue;
+    }
+    if (avatarPreview && initialAvatarSrc) {
+      avatarPreview.src = initialAvatarSrc;
+    }
+    avatarButtons.forEach((b) => {
+      b.classList.toggle("selected", b.dataset.avatar === initialAvatarValue);
+    });
     if (bioField && bioCount) {
       const len = Math.min(bioField.value.length, BIO_LIMIT);
       bioCount.textContent = `${len} / ${BIO_LIMIT}`;
@@ -108,6 +126,14 @@ if (settingsForm) {
   });
 }
 
+const deleteModal = document.getElementById("deleteModal");
+const openDeleteModalBtn = document.getElementById("openDeleteModal");
+const cancelDeleteBtn = document.getElementById("cancelDelete");
+const confirmDeleteBtn = document.getElementById("confirmDelete");
+const deleteConfirmInput = document.getElementById("deleteConfirmInput");
+const deletePasswordInput = document.getElementById("deletePasswordInput");
+const deleteAccountForm = document.getElementById("deleteAccountForm");
+
 if (deleteAccountForm) {
   deleteAccountForm.addEventListener("submit", () => {
     if (confirmDeleteBtn) {
@@ -117,33 +143,63 @@ if (deleteAccountForm) {
   });
 }
 
+const deactivateModal = document.getElementById("deactivateModal");
 const deactivateBtn = document.getElementById("deactivateBtn");
+const cancelDeactivateBtn = document.getElementById("cancelDeactivate");
+const confirmDeactivateBtn = document.getElementById("confirmDeactivate");
+const deactivatePasswordInput = document.getElementById("deactivatePasswordInput");
 const deactivateAccountForm = document.getElementById("deactivateAccountForm");
 
-if (deactivateBtn && deactivateAccountForm) {
-  deactivateBtn.addEventListener("click", () => {
-    const confirmed = confirm(
-      "Are you sure you want to deactivate your account? Sign-in will be disabled until reactivated by support."
-    );
-    if (confirmed) {
-      deactivateAccountForm.submit();
+if (deactivateAccountForm) {
+  deactivateAccountForm.addEventListener("submit", () => {
+    if (confirmDeactivateBtn) {
+      confirmDeactivateBtn.disabled = true;
+      confirmDeactivateBtn.textContent = "Deactivating…";
     }
   });
 }
 
-const deleteModal = document.getElementById("deleteModal");
-const openDeleteModalBtn = document.getElementById("openDeleteModal");
-const cancelDeleteBtn = document.getElementById("cancelDelete");
-const confirmDeleteBtn = document.getElementById("confirmDelete");
-const deleteConfirmInput = document.getElementById("deleteConfirmInput");
-const deleteAccountForm = document.getElementById("deleteAccountForm");
+function openDeactivateModal() {
+  if (!deactivateModal) return;
+  deactivateModal.classList.add("open");
+  if (deactivatePasswordInput) {
+    deactivatePasswordInput.value = "";
+    setTimeout(() => deactivatePasswordInput.focus(), 60);
+  }
+  if (confirmDeactivateBtn) confirmDeactivateBtn.disabled = true;
+}
+
+function closeDeactivateModal() {
+  if (deactivateModal) deactivateModal.classList.remove("open");
+}
+
+if (deactivateBtn) deactivateBtn.addEventListener("click", openDeactivateModal);
+if (cancelDeactivateBtn) cancelDeactivateBtn.addEventListener("click", closeDeactivateModal);
+if (deactivateModal) {
+  deactivateModal.addEventListener("click", (e) => {
+    if (e.target === deactivateModal) closeDeactivateModal();
+  });
+}
+if (deactivatePasswordInput && confirmDeactivateBtn) {
+  deactivatePasswordInput.addEventListener("input", () => {
+    confirmDeactivateBtn.disabled = !deactivatePasswordInput.value.trim();
+  });
+}
+
+function syncDeleteButtonState() {
+  if (!confirmDeleteBtn) return;
+  const typedOk = deleteConfirmInput && deleteConfirmInput.value.trim() === "DELETE";
+  const pwOk = !deletePasswordInput || Boolean(deletePasswordInput.value.trim());
+  confirmDeleteBtn.disabled = !(typedOk && pwOk);
+}
 
 function openModal() {
   if (!deleteModal || !deleteConfirmInput || !confirmDeleteBtn) return;
   deleteModal.classList.add("open");
   deleteConfirmInput.value = "";
+  if (deletePasswordInput) deletePasswordInput.value = "";
   confirmDeleteBtn.disabled = true;
-  setTimeout(() => deleteConfirmInput.focus(), 60);
+  setTimeout(() => (deletePasswordInput || deleteConfirmInput).focus(), 60);
 }
 
 function closeModal() {
@@ -161,14 +217,31 @@ if (deleteModal) {
 }
 
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && deleteModal && deleteModal.classList.contains("open")) {
-    closeModal();
+  if (e.key === "Escape") {
+    if (deleteModal && deleteModal.classList.contains("open")) closeModal();
+    if (deactivateModal && deactivateModal.classList.contains("open")) closeDeactivateModal();
   }
 });
 
-if (deleteConfirmInput && confirmDeleteBtn) {
-  deleteConfirmInput.addEventListener("input", () => {
-    confirmDeleteBtn.disabled = deleteConfirmInput.value.trim() !== "DELETE";
+if (deleteConfirmInput) deleteConfirmInput.addEventListener("input", syncDeleteButtonState);
+if (deletePasswordInput) deletePasswordInput.addEventListener("input", syncDeleteButtonState);
+
+// Live Display Preference (Default Library & Folder View Mode)
+const prefDefaultListView = document.getElementById("prefDefaultListView");
+if (prefDefaultListView) {
+  try {
+    const savedMode = localStorage.getItem("renote_list_view_mode") || "grid";
+    if (["grid", "list-detailed", "list-compact", "list-text"].includes(savedMode)) {
+      prefDefaultListView.value = savedMode;
+    }
+  } catch (_e) {}
+  prefDefaultListView.addEventListener("change", () => {
+    try {
+      localStorage.setItem("renote_list_view_mode", prefDefaultListView.value);
+    } catch (_e) {}
+    if (window.ReNoteUX && typeof window.ReNoteUX.showToast === "function") {
+      window.ReNoteUX.showToast({ key: "pref-view", message: "Default view style updated." });
+    }
   });
 }
 
@@ -225,3 +298,161 @@ if (btnSyncNow){
     }
   });
 }
+
+(function initSecretModeSettings() {
+  const panel = document.getElementById("secretModePanel");
+  if (!panel) return;
+  const endpoint = panel.dataset.url;
+  const csrfToken = document.querySelector("[name=csrfmiddlewaretoken]")?.value || "";
+  const currentPinInput = document.getElementById("secretCurrentPinInput");
+  const newPinInput = document.getElementById("secretNewPinInput");
+  const savePinBtn = document.getElementById("saveSecretPinBtn");
+  const lockBtn = document.getElementById("lockSecretModeBtn");
+  const unlockBtn = document.getElementById("unlockSecretModeSettingsBtn");
+  const disableBtn = document.getElementById("disableSecretModeBtn");
+  const feedbackEl = document.getElementById("secretModeFeedback");
+  const badgeEl = document.getElementById("secretModeBadge");
+
+  function setFeedback(msg, isError) {
+    if (!feedbackEl) return;
+    feedbackEl.textContent = msg || "";
+    feedbackEl.classList.toggle("is-error", !!isError);
+    feedbackEl.classList.toggle("is-success", !isError && !!msg);
+  }
+
+  function updateBadge(hasPin, unlocked) {
+    if (!badgeEl) return;
+    badgeEl.classList.remove("is-unlocked", "is-locked");
+    if (unlocked) {
+      badgeEl.textContent = "Unlocked";
+      badgeEl.classList.add("is-unlocked");
+    } else if (hasPin) {
+      badgeEl.textContent = "PIN Locked";
+      badgeEl.classList.add("is-locked");
+    } else {
+      badgeEl.textContent = "Not Set";
+    }
+  }
+
+  // Prevent pressing Enter in PIN fields from submitting the outer settings form
+  [currentPinInput, newPinInput].forEach((input) => {
+    if (!input) return;
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        e.stopPropagation();
+        if (input === currentPinInput && unlockBtn && !(newPinInput && newPinInput.value.trim())) {
+          unlockBtn.click();
+        } else if (savePinBtn) {
+          savePinBtn.click();
+        }
+      }
+    });
+  });
+
+  async function postSecretAction(payload) {
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-CSRFToken": csrfToken,
+      },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) {
+      throw new Error(data.error || "Unable to update Incognito Mode.");
+    }
+    return data;
+  }
+
+  if (savePinBtn) {
+    savePinBtn.addEventListener("click", async () => {
+      const pin = (newPinInput?.value || "").trim();
+      const currentPin = (currentPinInput?.value || "").trim();
+      if (pin.length < 4 || pin.length > 24) {
+        setFeedback("PIN / passcode must be 4 to 24 characters.", true);
+        return;
+      }
+      savePinBtn.disabled = true;
+      const origText = savePinBtn.textContent;
+      savePinBtn.textContent = "Saving PIN…";
+      setFeedback("", false);
+      try {
+        const data = await postSecretAction({ action: "setup_pin", pin, current_pin: currentPin, unlock_now: "1" });
+        updateBadge(Boolean(data.has_pin), Boolean(data.unlocked));
+        setFeedback(data.message || "Incognito Mode PIN saved & unlocked!", false);
+        clearDirty();
+        if (window.ReNoteUX && typeof window.ReNoteUX.showToast === "function") {
+          window.ReNoteUX.showToast({ message: "Incognito Mode PIN saved & unlocked!" });
+        }
+        setTimeout(() => window.location.reload(), 550);
+      } catch (err) {
+        setFeedback(err.message, true);
+        savePinBtn.disabled = false;
+        savePinBtn.textContent = origText;
+      }
+    });
+  }
+
+  if (unlockBtn) {
+    unlockBtn.addEventListener("click", async () => {
+      const pin = (currentPinInput?.value || newPinInput?.value || "").trim();
+      if (!pin) {
+        setFeedback("Enter your current PIN above to unlock Incognito Mode.", true);
+        if (currentPinInput) currentPinInput.focus();
+        return;
+      }
+      unlockBtn.disabled = true;
+      setFeedback("", false);
+      try {
+        const data = await postSecretAction({ action: "unlock", pin });
+        updateBadge(true, true);
+        setFeedback(data.message || "Incognito Mode unlocked.", false);
+        clearDirty();
+        setTimeout(() => window.location.reload(), 400);
+      } catch (err) {
+        setFeedback(err.message, true);
+        unlockBtn.disabled = false;
+      }
+    });
+  }
+
+  if (lockBtn) {
+    lockBtn.addEventListener("click", async () => {
+      lockBtn.disabled = true;
+      setFeedback("", false);
+      try {
+        await postSecretAction({ action: "lock" });
+        updateBadge(true, false);
+        clearDirty();
+        window.location.reload();
+      } catch (err) {
+        setFeedback(err.message, true);
+        lockBtn.disabled = false;
+      }
+    });
+  }
+
+  if (disableBtn) {
+    disableBtn.addEventListener("click", async () => {
+      const currentPin = (currentPinInput?.value || "").trim();
+      if (!currentPin) {
+        setFeedback("Enter your current PIN above to remove the Incognito Mode lock.", true);
+        if (currentPinInput) currentPinInput.focus();
+        return;
+      }
+      disableBtn.disabled = true;
+      setFeedback("", false);
+      try {
+        await postSecretAction({ action: "disable", current_pin: currentPin });
+        updateBadge(false, false);
+        clearDirty();
+        window.location.reload();
+      } catch (err) {
+        setFeedback(err.message, true);
+        disableBtn.disabled = false;
+      }
+    });
+  }
+})();

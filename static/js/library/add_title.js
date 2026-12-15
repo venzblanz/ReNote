@@ -73,6 +73,7 @@
   let gridEl = null;
   let footerEl = null;
   let statusTextEl = null;
+  let pageControlsEl = null;
   let loadMoreBtnEl = null;
   let endNoticeEl = null;
   let inlineErrorEl = null;
@@ -131,6 +132,10 @@
   }
 
   function showToast(message, type = 'success') {
+    if (window.ReNoteUX && typeof window.ReNoteUX.showToast === 'function') {
+      window.ReNoteUX.showToast({ key: 'add-title', message, type });
+      return;
+    }
     if (!toastContainer) return;
 
     const toast = document.createElement('div');
@@ -261,6 +266,7 @@
     gridEl = null;
     footerEl = null;
     statusTextEl = null;
+    pageControlsEl = null;
     loadMoreBtnEl = null;
     endNoticeEl = null;
     inlineErrorEl = null;
@@ -280,11 +286,11 @@
     gridEl.id = 'catalogResultsGrid';
 
     footerEl = document.createElement('div');
-    footerEl.className = 'catalog-results-footer';
+    footerEl.className = 'catalog-results-footer renote-pagination-bar';
     footerEl.id = 'catalogResultsFooter';
 
     statusTextEl = document.createElement('p');
-    statusTextEl.className = 'catalog-status-text';
+    statusTextEl.className = 'catalog-status-text library-count-summary';
     statusTextEl.id = 'catalogStatusText';
 
     inlineErrorEl = document.createElement('div');
@@ -292,54 +298,17 @@
     inlineErrorEl.id = 'catalogInlineError';
     inlineErrorEl.hidden = true;
 
-    const actionsWrap = document.createElement('div');
-    actionsWrap.className = 'catalog-footer-actions';
-
-    loadMoreBtnEl = document.createElement('button');
-    loadMoreBtnEl.type = 'button';
-    loadMoreBtnEl.className = 'catalog-load-more-btn';
-    loadMoreBtnEl.id = 'catalogLoadMoreBtn';
-    loadMoreBtnEl.textContent = 'Load more';
-    loadMoreBtnEl.hidden = true;
-    loadMoreBtnEl.addEventListener('click', () => {
-      state.autoLoadPaused = false;
-      loadNextPage();
-    });
-    actionsWrap.appendChild(loadMoreBtnEl);
-
-    endNoticeEl = document.createElement('p');
-    endNoticeEl.className = 'catalog-end-notice';
-    endNoticeEl.id = 'catalogEndNotice';
-    endNoticeEl.hidden = true;
-
-    sentinelEl = document.createElement('div');
-    sentinelEl.className = 'catalog-scroll-sentinel';
-    sentinelEl.id = 'catalogScrollSentinel';
-    sentinelEl.setAttribute('aria-hidden', 'true');
+    pageControlsEl = document.createElement('nav');
+    pageControlsEl.className = 'renote-page-controls';
+    pageControlsEl.id = 'catalogPageControls';
+    pageControlsEl.setAttribute('aria-label', 'Search results pagination');
 
     footerEl.appendChild(statusTextEl);
     footerEl.appendChild(inlineErrorEl);
-    footerEl.appendChild(actionsWrap);
-    footerEl.appendChild(endNoticeEl);
-    footerEl.appendChild(sentinelEl);
+    footerEl.appendChild(pageControlsEl);
 
     resultsContainer.appendChild(gridEl);
     resultsContainer.appendChild(footerEl);
-
-    if ('IntersectionObserver' in window) {
-      sentinelObserver = new IntersectionObserver(
-        (entries) => {
-          for (const entry of entries) {
-            if (entry.isIntersecting && state.hasNextPage && !state.isLoading && !state.isLoadingMore && !state.autoLoadPaused) {
-              loadNextPage();
-              break;
-            }
-          }
-        },
-        { rootMargin: '450px 0px' }
-      );
-      sentinelObserver.observe(sentinelEl);
-    }
 
     if ('ResizeObserver' in window) {
       state.lastGridWidth = gridEl.clientWidth || 0;
@@ -356,6 +325,40 @@
     }
   }
 
+  function computeCatalogTotalPages() {
+    if (state.totalTrusted && typeof state.totalCount === 'number' && state.totalCount > 0) {
+      const perPage = Math.max(1, state.items.length || 20);
+      return Math.max(state.page || 1, Math.ceil(state.totalCount / perPage));
+    }
+    return null;
+  }
+
+  function buildCatalogPageWindow(curr, knownTotal, hasNext) {
+    if (knownTotal && knownTotal <= 7) {
+      return Array.from({ length: knownTotal }, (_, i) => i + 1);
+    }
+    if (knownTotal) {
+      const pages = [1];
+      const winStart = Math.max(2, curr - 1);
+      const winEnd = Math.min(knownTotal - 1, curr + 1);
+      if (winStart > 2) pages.push('…');
+      for (let p = winStart; p <= winEnd; p++) pages.push(p);
+      if (winEnd < knownTotal - 1) pages.push('…');
+      pages.push(knownTotal);
+      return pages;
+    }
+    // Unknown total (e.g., AniList where total is unreliable): show 1 ... curr-1, curr, curr+1..curr+2
+    const pages = [];
+    if (curr <= 4) {
+      const end = hasNext ? curr + 2 : curr;
+      for (let p = 1; p <= end; p++) pages.push(p);
+    } else {
+      pages.push(1, '…', curr - 1, curr);
+      if (hasNext) pages.push(curr + 1, curr + 2);
+    }
+    return pages;
+  }
+
   function updateFooterUI(errorMsg = null) {
     if (!footerEl) return;
 
@@ -363,14 +366,17 @@
     footerEl.hidden = count === 0;
     if (count === 0) return;
 
+    const currPage = Math.max(1, state.page || 1);
+    const knownTotal = computeCatalogTotalPages();
     const noun = count === 1 ? 'title' : 'titles';
+
     if (statusTextEl) {
-      if (state.totalTrusted && typeof state.totalCount === 'number') {
-        statusTextEl.textContent = `Showing ${count.toLocaleString()} of ${state.totalCount.toLocaleString()} ${noun}`;
+      if (knownTotal) {
+        statusTextEl.textContent = `Page ${currPage} of ${knownTotal.toLocaleString()} · ${count} ${noun} on this page (${state.totalCount.toLocaleString()} total)`;
       } else if (!state.hasNextPage) {
-        statusTextEl.textContent = `${count.toLocaleString()} ${noun} loaded`;
+        statusTextEl.textContent = `Page ${currPage} (last page) · ${count} ${noun} shown`;
       } else {
-        statusTextEl.textContent = `${count.toLocaleString()} ${noun} loaded`;
+        statusTextEl.textContent = `Page ${currPage} · ${count} ${noun} shown`;
       }
     }
 
@@ -384,9 +390,8 @@
         const retryBtn = document.getElementById('retryNextPageBtn');
         if (retryBtn) {
           retryBtn.addEventListener('click', () => {
-            state.autoLoadPaused = false;
             updateFooterUI(null);
-            loadNextPage();
+            goToCatalogPage(currPage);
           });
         }
       } else {
@@ -395,21 +400,67 @@
       }
     }
 
-    if (loadMoreBtnEl) {
-      loadMoreBtnEl.hidden = !state.hasNextPage;
-      loadMoreBtnEl.disabled = state.isLoadingMore;
-      loadMoreBtnEl.innerHTML = state.isLoadingMore
-        ? '<span class="btn-spinner"></span> Loading more…'
-        : 'Load more';
-    }
+    if (pageControlsEl) {
+      pageControlsEl.innerHTML = '';
+      const makeBtn = (label, targetPage, { disabled = false, current = false, ariaLabel = '' } = {}) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `renote-page-btn${current ? ' is-current' : ''}`;
+        btn.textContent = label;
+        if (ariaLabel) btn.setAttribute('aria-label', ariaLabel);
+        if (current) btn.setAttribute('aria-current', 'page');
+        btn.disabled = disabled || state.isLoadingMore;
+        if (!disabled && !current) {
+          btn.addEventListener('click', () => goToCatalogPage(targetPage));
+        }
+        return btn;
+      };
 
-    if (endNoticeEl) {
-      endNoticeEl.hidden = state.hasNextPage || state.isLoadingMore;
-      if (!state.hasNextPage) {
-        endNoticeEl.textContent = state.depthLimitReached
-          ? `End of available catalog results — ${count.toLocaleString()} ${noun} loaded.`
-          : `End of results — ${count.toLocaleString()} ${noun} loaded.`;
+      pageControlsEl.appendChild(makeBtn('«', 1, { disabled: currPage <= 1, ariaLabel: 'First page' }));
+      pageControlsEl.appendChild(makeBtn('Prev', currPage - 1, { disabled: currPage <= 1, ariaLabel: 'Previous page' }));
+
+      buildCatalogPageWindow(currPage, knownTotal, state.hasNextPage).forEach((entry) => {
+        if (entry === '…') {
+          const ell = document.createElement('span');
+          ell.className = 'renote-page-ellipsis';
+          ell.textContent = '…';
+          pageControlsEl.appendChild(ell);
+        } else {
+          pageControlsEl.appendChild(makeBtn(String(entry), entry, { current: entry === currPage, ariaLabel: `Page ${entry}` }));
+        }
+      });
+
+      pageControlsEl.appendChild(makeBtn('Next', currPage + 1, { disabled: !state.hasNextPage, ariaLabel: 'Next page' }));
+      if (knownTotal) {
+        pageControlsEl.appendChild(makeBtn('»', knownTotal, { disabled: currPage >= knownTotal, ariaLabel: 'Last page' }));
       }
+
+      const jumpForm = document.createElement('form');
+      jumpForm.className = 'renote-page-jump';
+      jumpForm.setAttribute('aria-label', 'Jump to page');
+      const lbl = document.createElement('span');
+      lbl.textContent = 'Go to';
+      const input = document.createElement('input');
+      input.type = 'number';
+      input.min = '1';
+      input.max = String(knownTotal || 500);
+      input.value = String(currPage);
+      input.setAttribute('aria-label', 'Page number');
+      const goBtn = document.createElement('button');
+      goBtn.type = 'submit';
+      goBtn.textContent = 'Go';
+      jumpForm.appendChild(lbl);
+      jumpForm.appendChild(input);
+      jumpForm.appendChild(goBtn);
+      jumpForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const maxP = knownTotal || 500;
+        const val = Math.max(1, Math.min(maxP, parseInt(input.value, 10) || 1));
+        if (val !== currPage) {
+          goToCatalogPage(val);
+        }
+      });
+      pageControlsEl.appendChild(jumpForm);
     }
   }
 
@@ -725,7 +776,7 @@
     syncFilterBadge(selectedGenre);
   }
 
-  function updateUrl(query, mediaType, genre, push = false) {
+  function updateUrl(query, mediaType, genre, push = false, page = 1) {
     const url = new URL(window.location.href);
     if (query) {
       url.searchParams.set('q', query);
@@ -740,10 +791,16 @@
       url.searchParams.delete('genre');
     }
 
-    if (push) {
-      window.history.pushState({ q: query, media_type: mediaType, genre: genre }, '', url.toString());
+    if (page && page > 1 && (query || (genre && genre.toLowerCase() !== 'all'))) {
+      url.searchParams.set('page', String(page));
     } else {
-      window.history.replaceState({ q: query, media_type: mediaType, genre: genre }, '', url.toString());
+      url.searchParams.delete('page');
+    }
+
+    if (push) {
+      window.history.pushState({ q: query, media_type: mediaType, genre: genre, page: page }, '', url.toString());
+    } else {
+      window.history.replaceState({ q: query, media_type: mediaType, genre: genre, page: page }, '', url.toString());
     }
   }
 
@@ -816,11 +873,16 @@
 
       if (searchSpinner) searchSpinner.hidden = true;
       if (searchClearBtn) searchClearBtn.hidden = true;
+      const suggestedShelfEl = document.getElementById('suggestedShelf');
+      if (suggestedShelfEl) suggestedShelfEl.hidden = false;
       resultsContainer.innerHTML =
         '<p class="empty-state">Pick a media type and search by title, or pick a genre above to explore titles.</p>';
       updateUrl('', mediaType, 'all', options.pushUrl);
       return;
     }
+
+    const suggestedShelfActiveEl = document.getElementById('suggestedShelf');
+    if (suggestedShelfActiveEl) suggestedShelfActiveEl.hidden = true;
 
     if (searchClearBtn) {
       searchClearBtn.hidden = !cleanQuery;
@@ -943,14 +1005,16 @@
     }
   }
 
-  async function loadNextPage(dupRetryCount = 0) {
-    if (state.isLoading || state.isLoadingMore || !state.hasNextPage) return;
+  async function goToCatalogPage(targetPage) {
+    const pageNum = Math.max(1, Math.min(500, parseInt(targetPage, 10) || 1));
+    if (state.isLoading || state.isLoadingMore) return;
 
     const gen = state.generation;
-    const nextPage = (state.page || 1) + 1;
     state.isLoadingMore = true;
+    if (searchSpinner) searchSpinner.hidden = false;
     updateFooterUI(null);
 
+    if (appendAbortController) appendAbortController.abort();
     appendAbortController = new AbortController();
 
     try {
@@ -958,7 +1022,7 @@
         query: state.query,
         mediaType: state.mediaType,
         genre: state.genre,
-        page: nextPage,
+        page: pageNum,
         provider: state.provider,
         signal: appendAbortController.signal,
       });
@@ -966,15 +1030,16 @@
       if (gen !== state.generation) return;
 
       if (data.error && (!data.results || data.results.length === 0)) {
-        state.autoLoadPaused = true;
-        state.hasNextPage = Boolean(data.has_next_page);
         state.isLoadingMore = false;
         updateFooterUI(data.error);
         return;
       }
 
-      const newlyAdded = appendUniqueItems(data.results || []);
-      state.page = data.page || nextPage;
+      state.items = [];
+      state.seenKeys.clear();
+      clearMountedCards();
+      appendUniqueItems(data.results || []);
+      state.page = data.page || pageNum;
       state.hasNextPage = Boolean(data.has_next_page);
       if (data.provider) state.provider = data.provider;
       state.depthLimitReached = Boolean(data.depth_limit_reached);
@@ -984,25 +1049,30 @@
       }
 
       state.isLoadingMore = false;
-      ensureShellMounted();
-      renderResultsWindow(false);
-      updateFooterUI(null);
+      updateUrl(state.query, state.mediaType, state.genre, true, state.page);
 
-      // If every title on this page was already seen and more pages exist, advance once cleanly
-      if (newlyAdded === 0 && state.hasNextPage && dupRetryCount < 2) {
-        await loadNextPage(dupRetryCount + 1);
+      if (state.items.length === 0) {
+        updateFooterUI(`No titles found on page ${pageNum}. Try an earlier page.`);
+        return;
       }
+
+      ensureShellMounted();
+      renderResultsWindow(true);
+      updateFooterUI(null);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
       if (err.name === 'AbortError' || gen !== state.generation) return;
       console.error('Pagination error:', err);
       state.isLoadingMore = false;
-      state.autoLoadPaused = true;
       const errMsg = err.isRateLimit
         ? err.message
-        : 'Could not load the next page right now.';
+        : `Could not load page ${pageNum} right now.`;
       updateFooterUI(errMsg);
     } finally {
       appendAbortController = null;
+      if (gen === state.generation && searchSpinner) {
+        searchSpinner.hidden = true;
+      }
     }
   }
 
@@ -1213,6 +1283,7 @@
     appendField('search_q', searchInput.value.trim());
     appendField('search_media_type', mediaTypeSelect ? mediaTypeSelect.value : 'anime');
     appendField('search_genre', genreSelect ? genreSelect.value : 'all');
+    appendField('search_page', String(state.page || 1));
 
     document.body.appendChild(previewForm);
     previewForm.submit();
@@ -1293,6 +1364,7 @@
     const q = url.searchParams.get('q') || '';
     const mediaType = url.searchParams.get('media_type') || 'anime';
     const genre = url.searchParams.get('genre') || 'all';
+    const page = parseInt(url.searchParams.get('page') || '1', 10) || 1;
 
     searchInput.value = q;
     if (mediaTypeSelect) mediaTypeSelect.value = mediaType;
@@ -1300,7 +1372,14 @@
     updateGenreOptions(mediaType, genre);
     if (searchClearBtn) searchClearBtn.hidden = !q;
 
-    performSearch(q, mediaType, genre, { pushUrl: false, force: true });
+    if (page > 1 && (q || (genre && genre.toLowerCase() !== 'all'))) {
+      state.query = q.trim();
+      state.mediaType = mediaType;
+      state.genre = genre;
+      goToCatalogPage(page);
+    } else {
+      performSearch(q, mediaType, genre, { pushUrl: false, force: true });
+    }
   });
 
   if (searchInput.value.trim() && searchClearBtn) {
@@ -1310,6 +1389,67 @@
   syncMediaTypePills(state.mediaType);
   syncFilterBadge(state.genre);
   hydrateInitialState();
+
+  // Suggested for You shelf: media type filter pills & instant AJAX Add to library
+  const suggestFilterBar = document.getElementById('suggestTypeFilter');
+  const suggestionsGrid = document.getElementById('suggestionsPosterGrid');
+  const suggestionsEmpty = document.getElementById('suggestionsFilterEmpty');
+  if (suggestFilterBar && suggestionsGrid) {
+    const pills = Array.from(suggestFilterBar.querySelectorAll('.suggest-filter-pill'));
+    const cards = Array.from(suggestionsGrid.querySelectorAll('.suggestion-poster-card'));
+    pills.forEach((pill) => {
+      pill.addEventListener('click', () => {
+        const chosen = (pill.dataset.suggestType || 'all').toLowerCase();
+        pills.forEach((p) => p.classList.toggle('active', p === pill));
+        let shown = 0;
+        cards.forEach((card) => {
+          const cardType = (card.dataset.suggestType || '').toLowerCase();
+          const match = chosen === 'all' || cardType === chosen;
+          card.style.display = match ? '' : 'none';
+          if (match) shown += 1;
+        });
+        if (suggestionsEmpty) {
+          suggestionsEmpty.style.display = shown === 0 ? 'block' : 'none';
+        }
+      });
+    });
+
+    suggestionsGrid.addEventListener('submit', async (e) => {
+      const form = e.target.closest('.js-suggest-save-form');
+      if (!form) return;
+      e.preventDefault();
+      const submitBtn = form.querySelector('button[type="submit"]');
+      if (!submitBtn || submitBtn.disabled) return;
+      const origText = submitBtn.textContent;
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Adding…';
+      try {
+        const fd = new FormData(form);
+        fd.append('format', 'json');
+        const res = await fetch(form.action, {
+          method: 'POST',
+          headers: {
+            'X-Requested-With': 'XMLHttpRequest',
+            'X-CSRFToken': getCsrfToken(),
+            Accept: 'application/json',
+          },
+          body: fd,
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.success) {
+          submitBtn.textContent = data.created ? '✓ Added to Library' : '✓ Already in Library';
+          submitBtn.classList.add('btn-added');
+          showToast(data.message || 'Added to your library!', 'success');
+        } else {
+          throw new Error(data.error || 'Could not save title.');
+        }
+      } catch (err) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = origText;
+        showToast(err.message || 'Could not save title.', 'error');
+      }
+    });
+  }
 
   const backToTopBtn = document.getElementById('backToTopBtn');
   if (backToTopBtn && !backToTopBtn.dataset.initialized) {

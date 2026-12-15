@@ -1,0 +1,288 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>Import History — renote</title>
+  {% include 'shared/seo_meta.html' with meta_title="Import History - renote" noindex=True %}
+  <link rel="icon" type="image/png" href="{% static 'images/renote_lotus_tab.png' %}?v=3">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:ital,wght@0,300..800;1,300..800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'css/shared/base.css' %}?v=3.0.22">
+  <link rel="stylesheet" href="{% static 'css/library/import_export.css' %}?v=3.0.22">
+</head>
+<body class="library-page">
+
+{% include 'shared/dash_header.html' with active_nav='library' %}
+
+<main class="ie-shell" id="ieHistoryShell" data-has-active="{% if has_active_jobs %}1{% else %}0{% endif %}" data-endpoint="{% url 'library:import_history' %}?format=json">
+  <header class="ie-header">
+    <div>
+      <span class="ie-eyebrow">IMPORT LOGS &amp; ROLLBACK</span>
+      <h1 class="ie-title">Recent Import Jobs</h1>
+      <p class="ie-subtitle">Inspect which titles were added by each import and undo any import safely without touching your other library logs.</p>
+    </div>
+    <div class="ie-header-actions">
+      <a href="{% url 'library:import_export' %}" class="ie-btn-primary">+ New Import</a>
+      <a href="{% url 'library:list' %}" class="ie-btn-ghost">Back to Library</a>
+    </div>
+  </header>
+
+  {% if messages %}
+    <div class="ie-messages">
+      {% for message in messages %}
+        <p class="flash-message {{ message.tags }}">{{ message }}</p>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  {% if jobs %}
+    <section class="ie-section ie-section-divided">
+      <div class="ie-history-list" id="ieHistoryList">
+        {% for job in jobs %}
+          <article class="ie-history-item" data-job-id="{{ job.id }}">
+            <div class="ie-history-main">
+              <div class="ie-history-title-row">
+                <strong>{{ job.source_label }}</strong>
+                {% if job.folder_name %}
+                  {% if job.folder_url %}
+                    <a href="{{ job.folder_url }}" class="ie-folder-chip" title="Open folder: {{ job.folder_name }}">
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></svg>
+                      <span>{{ job.folder_name }}</span>
+                    </a>
+                  {% else %}
+                    <span class="ie-folder-chip">{{ job.folder_name }}</span>
+                  {% endif %}
+                {% endif %}
+                <span class="ie-status-text ie-status-{{ job.status }}" data-role="status">{{ job.status|title }}</span>
+              </div>
+              <p class="ie-history-subline">
+                <span>{{ job.media_type|title }}</span>
+                <span>·</span>
+                <span>{{ job.created_at|date:"M d, Y · H:i" }}</span>
+                {% if job.can_cancel %}
+                  <span>·</span>
+                  <span>{{ job.processed_items }}/{{ job.total_items }} processed</span>
+                {% endif %}
+              </p>
+            </div>
+            <div class="ie-history-metrics" data-role="meta">
+              <div class="ie-metric-pair">
+                <span class="ie-metric-val {% if job.added_items %}is-added{% else %}is-muted{% endif %}">+{{ job.added_items }}</span>
+                <span class="ie-metric-lbl">Added</span>
+              </div>
+              <div class="ie-metric-pair">
+                <span class="ie-metric-val {% if not job.skipped_items %}is-muted{% endif %}">{{ job.skipped_items }}</span>
+                <span class="ie-metric-lbl">Skipped</span>
+              </div>
+              <div class="ie-metric-pair">
+                <span class="ie-metric-val {% if job.failed_items %}is-warn{% else %}is-muted{% endif %}">{{ job.failed_items }}</span>
+                <span class="ie-metric-lbl">Unresolved</span>
+              </div>
+            </div>
+            <div class="ie-history-actions" data-role="actions">
+              <a href="{% url 'library:import_history_detail' job.id %}" class="ie-btn-ghost">Inspect</a>
+              {% if job.can_cancel %}
+                <form method="post" action="{% url 'library:import_job_cancel' job.id %}" onsubmit="return confirm('Cancel this running import?');">
+                  {% csrf_token %}
+                  <input type="hidden" name="redirect_back" value="history">
+                  <button type="submit" class="btn-undo-sm">Cancel</button>
+                </form>
+              {% endif %}
+              {% if job.can_undo %}
+                <form method="post" action="{% url 'library:import_job_undo' job.id %}" onsubmit="return confirm('Undo this import? Only the {{ job.added_items }} title(s) newly added by this job will be removed.');">
+                  {% csrf_token %}
+                  <button type="submit" class="btn-undo-sm">Undo</button>
+                </form>
+              {% endif %}
+            </div>
+          </article>
+        {% endfor %}
+      </div>
+    </section>
+  {% else %}
+    <section class="ie-section ie-section-divided">
+      <h2 style="margin:0 0 6px; color:#fff; font-family:var(--font-display);">No Import Jobs Yet</h2>
+      <p class="ie-card-desc" style="margin-bottom:16px;">Run an import from Notes, CSV, Markdown, AniList, or MyAnimeList to inspect processed titles and manage rollbacks here.</p>
+      <a href="{% url 'library:import_export' %}" class="ie-btn-primary">Open Import &amp; Sync</a>
+    </section>
+  {% endif %}
+</main>
+
+<script>
+(function () {
+  var shell = document.getElementById('ieHistoryShell');
+  var listEl = document.getElementById('ieHistoryList');
+  if (!shell || !listEl) return;
+
+  var endpoint = shell.dataset.endpoint;
+  var csrfToken = (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
+  var pollTimer = null;
+
+  function titleCase(str) {
+    return String(str || '').replace(/\b\w/g, function (c) { return c.toUpperCase(); });
+  }
+
+  function buildJobCard(job) {
+    var art = document.createElement('article');
+    art.className = 'ie-history-item';
+    art.dataset.jobId = String(job.id);
+
+    var main = document.createElement('div');
+    main.className = 'ie-history-main';
+
+    var row = document.createElement('div');
+    row.className = 'ie-history-title-row';
+    var strong = document.createElement('strong');
+    strong.textContent = job.source_label || job.source || 'Import';
+    row.appendChild(strong);
+
+    if (job.folder_name) {
+      var chip = document.createElement(job.folder_url ? 'a' : 'span');
+      chip.className = 'ie-folder-chip';
+      if (job.folder_url) chip.href = job.folder_url;
+      chip.textContent = job.folder_name;
+      row.appendChild(chip);
+    }
+
+    var st = document.createElement('span');
+    st.className = 'ie-status-text ie-status-' + job.status;
+    st.textContent = titleCase(job.status);
+    row.appendChild(st);
+
+    var subline = document.createElement('p');
+    subline.className = 'ie-history-subline';
+    var parts = [titleCase(job.media_type), job.created_label || ''];
+    if (job.can_cancel) parts.push((job.processed_items || 0) + '/' + (job.total_items || 0) + ' processed');
+    subline.textContent = parts.filter(Boolean).join(' · ');
+
+    main.appendChild(row);
+    main.appendChild(subline);
+    art.appendChild(main);
+
+    var metrics = document.createElement('div');
+    metrics.className = 'ie-history-metrics';
+    function makeMetric(valText, lblText, extraClass) {
+      var wrap = document.createElement('div');
+      wrap.className = 'ie-metric-pair';
+      var v = document.createElement('span');
+      v.className = 'ie-metric-val' + (extraClass ? ' ' + extraClass : '');
+      v.textContent = valText;
+      var l = document.createElement('span');
+      l.className = 'ie-metric-lbl';
+      l.textContent = lblText;
+      wrap.appendChild(v);
+      wrap.appendChild(l);
+      return wrap;
+    }
+    metrics.appendChild(makeMetric('+' + (job.added_items || 0), 'Added', job.added_items ? 'is-added' : 'is-muted'));
+    metrics.appendChild(makeMetric(String(job.skipped_items || 0), 'Skipped', job.skipped_items ? '' : 'is-muted'));
+    metrics.appendChild(makeMetric(String(job.failed_items || 0), 'Unresolved', job.failed_items ? 'is-warn' : 'is-muted'));
+    art.appendChild(metrics);
+
+    var actions = document.createElement('div');
+    actions.className = 'ie-history-actions';
+    var inspect = document.createElement('a');
+    inspect.href = job.detail_url;
+    inspect.className = 'ie-btn-ghost';
+    inspect.textContent = 'Inspect';
+    actions.appendChild(inspect);
+
+    if (job.can_cancel) {
+      var cForm = document.createElement('form');
+      cForm.method = 'post';
+      cForm.action = job.cancel_url;
+      cForm.addEventListener('submit', function (e) {
+        if (!window.confirm('Cancel this running import?')) e.preventDefault();
+      });
+      var cCsrf = document.createElement('input');
+      cCsrf.type = 'hidden';
+      cCsrf.name = 'csrfmiddlewaretoken';
+      cCsrf.value = csrfToken;
+      var cRedir = document.createElement('input');
+      cRedir.type = 'hidden';
+      cRedir.name = 'redirect_back';
+      cRedir.value = 'history';
+      var cBtn = document.createElement('button');
+      cBtn.type = 'submit';
+      cBtn.className = 'btn-undo-sm';
+      cBtn.textContent = 'Cancel';
+      cForm.appendChild(cCsrf);
+      cForm.appendChild(cRedir);
+      cForm.appendChild(cBtn);
+      actions.appendChild(cForm);
+    }
+
+    if (job.can_undo) {
+      var uForm = document.createElement('form');
+      uForm.method = 'post';
+      uForm.action = job.undo_url;
+      uForm.addEventListener('submit', function (e) {
+        if (!window.confirm('Undo this import? Only the ' + (job.added_items || 0) + ' title(s) newly added by this job will be removed.')) e.preventDefault();
+      });
+      var uCsrf = document.createElement('input');
+      uCsrf.type = 'hidden';
+      uCsrf.name = 'csrfmiddlewaretoken';
+      uCsrf.value = csrfToken;
+      var uBtn = document.createElement('button');
+      uBtn.type = 'submit';
+      uBtn.className = 'btn-undo-sm';
+      uBtn.textContent = 'Undo';
+      uForm.appendChild(uCsrf);
+      uForm.appendChild(uBtn);
+      actions.appendChild(uForm);
+    }
+
+    art.appendChild(actions);
+    return art;
+  }
+
+  async function refreshHistory() {
+    if (!endpoint || document.hidden) return;
+    try {
+      var res = await fetch(endpoint, { credentials: 'same-origin' });
+      if (!res.ok) return;
+      var data = await res.json();
+      if (!data || !data.ok || !Array.isArray(data.jobs)) return;
+      var frag = document.createDocumentFragment();
+      data.jobs.forEach(function (job) {
+        frag.appendChild(buildJobCard(job));
+      });
+      listEl.innerHTML = '';
+      listEl.appendChild(frag);
+      if (!data.has_active && pollTimer) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+      }
+    } catch (_err) {}
+  }
+
+  function startPolling() {
+    if (!pollTimer) {
+      pollTimer = setInterval(refreshHistory, 2500);
+    }
+  }
+
+  if (shell.dataset.hasActive === '1') {
+    startPolling();
+  }
+  window.addEventListener('renote:import-progress', function (e) {
+    var job = e.detail;
+    if (!job) return;
+    refreshHistory();
+    if (job.status === 'queued' || job.status === 'running') {
+      startPolling();
+    }
+  });
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden && pollTimer) refreshHistory();
+  });
+})();
+</script>
+
+{% include 'shared/mobile_nav.html' with active_nav='library' %}
+</body>
+</html>

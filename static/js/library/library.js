@@ -71,6 +71,7 @@ if (document.readyState === "loading") {
   const retryBtn = document.getElementById("libraryRetryBtn");
   const paginationRow = document.getElementById("libraryPaginationRow");
   const countSummaryEl = document.getElementById("libraryCountSummary");
+  const pageControlsEl = document.getElementById("libraryPageControls");
   const loadMoreBtn = document.getElementById("loadMoreBtn");
 
   const LIBRARY_SCROLL_KEY = "renote:libraryScroll";
@@ -93,8 +94,12 @@ if (document.readyState === "loading") {
   const HYSTERESIS_MARGIN = 1;
 
   let currentPage = parseInt(libraryGrid.dataset.page, 10) || 1;
+  let totalPages = parseInt(libraryGrid.dataset.totalPages, 10) || 1;
+  let pageSize = parseInt(libraryGrid.dataset.pageSize, 10) || 24;
   let hasNext = libraryGrid.dataset.hasNext === "true";
   let totalMatching = parseInt(libraryGrid.dataset.totalMatching, 10) || 0;
+  let startIndex = parseInt(libraryGrid.dataset.startIndex, 10) || (totalMatching > 0 ? 1 : 0);
+  let endIndex = parseInt(libraryGrid.dataset.endIndex, 10) || 0;
   let loadedThrough = parseInt(libraryGrid.dataset.loadedThrough, 10) || 0;
   let isLoadingMore = false;
   let activeController = null;
@@ -202,6 +207,7 @@ if (document.readyState === "loading") {
 
   function buildLibraryReturnUrl() {
     const params = buildFilterParams();
+    if (currentPage > 1) params.set("page", String(currentPage));
     const query = params.toString();
     const basePath = window.location.pathname || "/library/";
     return query ? `${basePath}?${query}` : basePath;
@@ -210,9 +216,9 @@ if (document.readyState === "loading") {
   function buildCardHref(baseHref) {
     const returnUrl = buildLibraryReturnUrl();
     const basePath = window.location.pathname || "/library/";
-    const hasActiveFilters = returnUrl !== basePath;
+    const hasActiveState = returnUrl !== basePath;
     if (!baseHref || baseHref === "#") return "#";
-    return hasActiveFilters ? `${baseHref}?back=${encodeURIComponent(returnUrl)}` : baseHref;
+    return hasActiveState ? `${baseHref}?back=${encodeURIComponent(returnUrl)}` : baseHref;
   }
 
   function syncUrlAndCardLinks() {
@@ -222,7 +228,7 @@ if (document.readyState === "loading") {
     }
 
     const basePath = window.location.pathname || "/library/";
-    const hasActiveFilters = returnUrl !== basePath;
+    const hasActiveState = returnUrl !== basePath;
     for (const card of mountedCards.values()) {
       card.querySelectorAll(".card-cover-link, .card-title-link").forEach((link) => {
         if (!link.dataset.baseHref) {
@@ -232,10 +238,91 @@ if (document.readyState === "loading") {
         if (!baseHref) return;
         link.setAttribute(
           "href",
-          hasActiveFilters ? `${baseHref}?back=${encodeURIComponent(returnUrl)}` : baseHref
+          hasActiveState ? `${baseHref}?back=${encodeURIComponent(returnUrl)}` : baseHref
         );
       });
     }
+  }
+
+  function buildPageNumbers(curr, total) {
+    if (total <= 7) {
+      return Array.from({ length: total }, (_, i) => i + 1);
+    }
+    const pages = [1];
+    const winStart = Math.max(2, curr - 1);
+    const winEnd = Math.min(total - 1, curr + 1);
+    if (winStart > 2) pages.push("…");
+    for (let p = winStart; p <= winEnd; p++) pages.push(p);
+    if (winEnd < total - 1) pages.push("…");
+    pages.push(total);
+    return pages;
+  }
+
+  function renderNumberedPagination() {
+    if (!pageControlsEl) return;
+    pageControlsEl.innerHTML = "";
+    if (totalMatching === 0 || totalPages <= 1) {
+      return;
+    }
+
+    const makeBtn = (label, targetPage, { disabled = false, current = false, ariaLabel = "" } = {}) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `renote-page-btn${current ? " is-current" : ""}`;
+      btn.textContent = label;
+      if (ariaLabel) btn.setAttribute("aria-label", ariaLabel);
+      if (current) btn.setAttribute("aria-current", "page");
+      btn.disabled = disabled;
+      if (!disabled && !current) {
+        btn.addEventListener("click", () => {
+          fetchLibraryPage({ page: targetPage, append: false, scrollTop: true });
+        });
+      }
+      return btn;
+    };
+
+    pageControlsEl.appendChild(makeBtn("«", 1, { disabled: currentPage <= 1, ariaLabel: "First page" }));
+    pageControlsEl.appendChild(makeBtn("Prev", currentPage - 1, { disabled: currentPage <= 1, ariaLabel: "Previous page" }));
+
+    buildPageNumbers(currentPage, totalPages).forEach((entry) => {
+      if (entry === "…") {
+        const ell = document.createElement("span");
+        ell.className = "renote-page-ellipsis";
+        ell.textContent = "…";
+        pageControlsEl.appendChild(ell);
+      } else {
+        pageControlsEl.appendChild(makeBtn(String(entry), entry, { current: entry === currentPage, ariaLabel: `Page ${entry}` }));
+      }
+    });
+
+    pageControlsEl.appendChild(makeBtn("Next", currentPage + 1, { disabled: currentPage >= totalPages, ariaLabel: "Next page" }));
+    pageControlsEl.appendChild(makeBtn("»", totalPages, { disabled: currentPage >= totalPages, ariaLabel: "Last page" }));
+
+    const jumpForm = document.createElement("form");
+    jumpForm.className = "renote-page-jump";
+    jumpForm.setAttribute("aria-label", "Jump to page");
+    const lbl = document.createElement("span");
+    lbl.textContent = "Go to";
+    const input = document.createElement("input");
+    input.type = "number";
+    input.min = "1";
+    input.max = String(totalPages);
+    input.value = String(currentPage);
+    input.setAttribute("aria-label", "Page number");
+    const goBtn = document.createElement("button");
+    goBtn.type = "submit";
+    goBtn.textContent = "Go";
+    jumpForm.appendChild(lbl);
+    jumpForm.appendChild(input);
+    jumpForm.appendChild(goBtn);
+    jumpForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const val = Math.max(1, Math.min(totalPages, parseInt(input.value, 10) || 1));
+      if (val !== currentPage) {
+        fetchLibraryPage({ page: val, append: false, scrollTop: true });
+      }
+    });
+    pageControlsEl.appendChild(jumpForm);
   }
 
   function updatePaginationUi() {
@@ -243,13 +330,16 @@ if (document.readyState === "loading") {
       paginationRow.hidden = totalMatching === 0;
     }
     if (countSummaryEl) {
-      countSummaryEl.textContent = `Showing ${loadedThrough} of ${totalMatching} title${totalMatching === 1 ? "" : "s"}`;
+      if (totalMatching > 0) {
+        const rangeText = startIndex > 0 && endIndex >= startIndex
+          ? `${startIndex}–${endIndex}`
+          : `${allItems.length}`;
+        countSummaryEl.textContent = `Showing ${rangeText} of ${totalMatching} title${totalMatching === 1 ? "" : "s"} · Page ${currentPage} of ${totalPages}`;
+      } else {
+        countSummaryEl.textContent = "0 titles";
+      }
     }
-    if (loadMoreBtn) {
-      loadMoreBtn.hidden = !hasNext;
-      loadMoreBtn.disabled = false;
-      loadMoreBtn.textContent = "Load more titles";
-    }
+    renderNumberedPagination();
     if (noMatchState) {
       if (totalMatching === 0) {
         noMatchState.textContent = currentSearch.trim()
@@ -290,6 +380,7 @@ if (document.readyState === "loading") {
     card.dataset.logId = String(item.log_id);
     card.dataset.type = item.media_type || "";
     card.dataset.status = item.status || "";
+    card.dataset.date = String(item.added_ts || 0);
     if (disableAnim) {
       card.style.animation = "none";
     }
@@ -579,7 +670,7 @@ if (document.readyState === "loading") {
     announce(msg);
   }
 
-  async function fetchLibraryPage({ page = 1, append = false, focusNew = false } = {}) {
+  async function fetchLibraryPage({ page = 1, append = false, focusNew = false, scrollTop = false } = {}) {
     if (append && isLoadingMore) return;
     if (!append && activeController) {
       activeController.abort();
@@ -638,14 +729,23 @@ if (document.readyState === "loading") {
       });
 
       currentPage = data.page || page;
+      totalPages = Math.max(1, Number(data.total_pages) || 1);
       hasNext = Boolean(data.has_next);
       totalMatching = Number(data.total_matching) || 0;
-      loadedThrough = allItems.length;
+      startIndex = Number(data.start_index) || (allItems.length > 0 ? (currentPage - 1) * pageSize + 1 : 0);
+      endIndex = Number(data.end_index) || (startIndex > 0 ? startIndex + allItems.length - 1 : 0);
+      loadedThrough = endIndex;
 
       renderLibraryWindow(!append);
       updatePaginationUi();
       syncUrlAndCardLinks();
-      announce(`Showing ${loadedThrough} of ${totalMatching} matching titles.`);
+      if (window.ReNoteUX && typeof window.ReNoteUX.applyNewBadges === "function") {
+        window.ReNoteUX.applyNewBadges(libraryGrid, "library");
+      }
+      if (scrollTop) {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+      announce(`Page ${currentPage} of ${totalPages}, showing ${allItems.length} of ${totalMatching} matching titles.`);
 
       if (focusNew && append && addedNewCount > 0) {
         let targetCard = mountedCards.get(firstNewIdx);
@@ -868,8 +968,72 @@ if (document.readyState === "loading") {
     gridRo.observe(libraryGrid);
   }
 
+  // File-Manager List View Mode Switcher (grid | list-detailed | list-compact | list-text)
+  const viewSwitcher = document.getElementById("listViewSwitcher");
+  const VIEW_MODE_KEY = "renote_list_view_mode";
+  const VALID_MODES = ["grid", "list-detailed", "list-compact", "list-text"];
+
+  function applyListViewMode(mode) {
+    const chosen = VALID_MODES.includes(mode) ? mode : "grid";
+    VALID_MODES.forEach((m) => libraryGrid.classList.remove(`view-${m}`));
+    libraryGrid.classList.add(`view-${chosen}`);
+    if (viewSwitcher) {
+      viewSwitcher.querySelectorAll(".view-mode-btn").forEach((btn) => {
+        const active = btn.dataset.viewMode === chosen;
+        btn.classList.toggle("active", active);
+        btn.setAttribute("aria-pressed", active ? "true" : "false");
+      });
+    }
+    try {
+      localStorage.setItem(VIEW_MODE_KEY, chosen);
+    } catch (_e) {}
+  }
+
+  if (viewSwitcher) {
+    viewSwitcher.addEventListener("click", (e) => {
+      const btn = e.target.closest(".view-mode-btn[data-view-mode]");
+      if (!btn) return;
+      applyListViewMode(btn.dataset.viewMode);
+    });
+  }
+  try {
+    applyListViewMode(localStorage.getItem(VIEW_MODE_KEY) || "grid");
+  } catch (_e) {
+    applyListViewMode("grid");
+  }
+
   updatePaginationUi();
   syncUrlAndCardLinks();
+
+  function runNewBadges() {
+    if (window.ReNoteUX && typeof window.ReNoteUX.applyNewBadges === "function") {
+      window.ReNoteUX.applyNewBadges(libraryGrid, "library");
+    }
+  }
+  if (document.readyState === "complete") {
+    runNewBadges();
+  } else {
+    window.addEventListener("load", runNewBadges, { once: true });
+  }
+
+  // Live sync My Library when a background import adds titles or finishes
+  let lastLiveImportKey = "";
+  let lastLiveImportAdded = -1;
+  window.addEventListener("renote:import-progress", (e) => {
+    const job = e.detail;
+    if (!job || !job.id) return;
+    const isRunning = job.status === "queued" || job.status === "running";
+    const addedNow = Number(job.added_items || 0);
+    const key = `${job.id}:${job.status}:${addedNow}`;
+    if (key === lastLiveImportKey) return;
+    const addedIncreased = lastLiveImportAdded >= 0 && addedNow > lastLiveImportAdded;
+    lastLiveImportKey = key;
+    lastLiveImportAdded = addedNow;
+
+    if (addedNow > 0 && (!isRunning || (addedIncreased && window.scrollY < 160))) {
+      fetchLibraryPage({ page: currentPage, append: false, scrollTop: false });
+    }
+  });
 
   try {
     const rawScroll = sessionStorage.getItem(LIBRARY_SCROLL_KEY);
