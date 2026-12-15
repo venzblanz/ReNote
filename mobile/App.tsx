@@ -1,5 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, AppState, StatusBar, StyleSheet, View } from 'react-native';
+import {
+  ActivityIndicator,
+  AppState,
+  BackHandler,
+  Image,
+  Modal,
+  Platform,
+  Pressable,
+  StatusBar,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import * as Linking from 'expo-linking';
@@ -12,6 +24,9 @@ import {
   PlusJakartaSans_600SemiBold,
   PlusJakartaSans_700Bold,
 } from '@expo-google-fonts/plus-jakarta-sans';
+
+import { BRAND_ASSETS } from './src/assetsMap';
+import { FONTS, NORMAL_THEME } from './src/theme/tokens';
 
 import { AppProvider, useApp } from './src/sync/AppContext';
 import { ActiveTab, FloatingIslandNav } from './src/components/FloatingIslandNav';
@@ -171,29 +186,24 @@ export default function App() {
     PlusJakartaSans_600SemiBold,
     PlusJakartaSans_700Bold,
   });
+  const [updateReady, setUpdateReady] = useState(false);
 
   useEffect(() => {
     if (__DEV__ || !Updates.isEnabled) return;
-    let prompting = false;
+    let checking = false;
     const checkOta = async () => {
+      if (checking) return;
+      checking = true;
       try {
         const res = await Updates.checkForUpdateAsync();
         if (res.isAvailable) {
           await Updates.fetchUpdateAsync();
-          if (!prompting) {
-            prompting = true;
-            Alert.alert(
-              'Update Ready',
-              'A new ReNote update has been downloaded. Restart now to apply it?',
-              [
-                { text: 'Later', style: 'cancel', onPress: () => { prompting = false; } },
-                { text: 'Restart Now', onPress: () => { Updates.reloadAsync().catch(() => {}); } },
-              ]
-            );
-          }
+          setUpdateReady(true);
         }
       } catch {
         // Offline or dev runtime — ignore cleanly
+      } finally {
+        checking = false;
       }
     };
     checkOta();
@@ -202,6 +212,15 @@ export default function App() {
     });
     return () => sub.remove();
   }, []);
+
+  const handleCloseToApply = () => {
+    setUpdateReady(false);
+    if (Platform.OS === 'android') {
+      BackHandler.exitApp();
+    } else {
+      Updates.reloadAsync().catch(() => {});
+    }
+  };
 
   if (!fontsLoaded) {
     return (
@@ -218,6 +237,47 @@ export default function App() {
       <AppProvider>
         <MainShell />
       </AppProvider>
+
+      {/* Matte Obsidian Squircle Update Ready Modal */}
+      <Modal
+        visible={updateReady}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setUpdateReady(false)}
+      >
+        <View style={styles.updateBackdrop}>
+          <View style={styles.updateCard}>
+            <Image
+              source={BRAND_ASSETS.mascotPeeking}
+              style={styles.updateMascot}
+              resizeMode="contain"
+            />
+            <Text style={styles.updateEyebrow}>NEW VERSION DOWNLOADED</Text>
+            <Text style={styles.updateTitle}>Update Ready</Text>
+            <Text style={styles.updateDesc}>
+              {Platform.OS === 'android'
+                ? 'A newer version of ReNote is ready. Close the app now and reopen it to apply the update.'
+                : 'A newer version of ReNote is ready. Restart now to apply the update.'}
+            </Text>
+            <View style={styles.updateActions}>
+              <Pressable
+                style={({ pressed }) => [styles.updateLaterBtn, pressed && { opacity: 0.72 }]}
+                onPress={() => setUpdateReady(false)}
+              >
+                <Text style={styles.updateLaterText}>Later</Text>
+              </Pressable>
+              <Pressable
+                style={({ pressed }) => [styles.updateApplyBtn, pressed && { opacity: 0.8 }]}
+                onPress={handleCloseToApply}
+              >
+                <Text style={styles.updateApplyText}>
+                  {Platform.OS === 'android' ? 'Close App' : 'Restart App'}
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaProvider>
   );
 }
@@ -229,5 +289,84 @@ const styles = StyleSheet.create({
     backgroundColor: '#09090D',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  updateBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(6, 6, 10, 0.86)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 22,
+  },
+  updateCard: {
+    width: '100%',
+    maxWidth: 360,
+    backgroundColor: '#12111A',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
+    paddingHorizontal: 22,
+    paddingTop: 22,
+    paddingBottom: 20,
+    alignItems: 'center',
+  },
+  updateMascot: {
+    width: 72,
+    height: 60,
+    marginBottom: 10,
+  },
+  updateEyebrow: {
+    fontFamily: FONTS.bodyBold,
+    fontSize: 10,
+    letterSpacing: 1.2,
+    color: NORMAL_THEME.accentText,
+    marginBottom: 4,
+  },
+  updateTitle: {
+    fontFamily: FONTS.displayHeavy,
+    fontSize: 21,
+    color: '#FFFFFF',
+    letterSpacing: -0.3,
+    marginBottom: 8,
+  },
+  updateDesc: {
+    fontFamily: FONTS.body,
+    fontSize: 13.5,
+    lineHeight: 20,
+    color: '#A1A1AA',
+    textAlign: 'center',
+    marginBottom: 20,
+  },
+  updateActions: {
+    width: '100%',
+    flexDirection: 'row',
+    gap: 10,
+  },
+  updateLaterBtn: {
+    flex: 1,
+    height: 42,
+    borderRadius: 10,
+    backgroundColor: '#1A1826',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.1)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  updateLaterText: {
+    fontFamily: FONTS.bodySemi,
+    fontSize: 13.5,
+    color: '#D4D4D8',
+  },
+  updateApplyBtn: {
+    flex: 1,
+    height: 42,
+    borderRadius: 10,
+    backgroundColor: NORMAL_THEME.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  updateApplyText: {
+    fontFamily: FONTS.display,
+    fontSize: 13.5,
+    color: '#FFFFFF',
   },
 });

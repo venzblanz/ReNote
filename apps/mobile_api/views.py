@@ -1,7 +1,7 @@
 import json
 import logging
 import re
-from datetime import timedelta
+from datetime import timedelta, timezone as dt_timezone
 from decimal import Decimal, InvalidOperation
 
 from django.conf import settings
@@ -345,8 +345,19 @@ def _apply_mutation(
                 if payload.get('media_rate') not in (None, ''):
                     try:
                         rate_val = Decimal(str(payload.get('media_rate'))).quantize(Decimal('0.1'))
+                        if rate_val > Decimal('99.9'):
+                            rate_val = (rate_val / Decimal('10')).quantize(Decimal('0.1'))
+                        if rate_val > Decimal('99.9'):
+                            rate_val = Decimal('99.9')
+                        elif rate_val < Decimal('0.0'):
+                            rate_val = Decimal('0.0')
                     except InvalidOperation:
                         rate_val = None
+                clean_genres = [
+                    str(g).strip()[:50]
+                    for g in (payload.get('genre') or [])
+                    if str(g).strip()
+                ][:30]
                 media, _ = Media.objects.get_or_create(
                     external_id=str(payload.get('external_id'))[:50],
                     media_type=mtype,
@@ -356,7 +367,7 @@ def _apply_mutation(
                         'media_image': str(payload.get('media_image') or ''),
                         'media_release_date': rel_date,
                         'media_rate': rate_val,
-                        'genre': list(payload.get('genre') or []),
+                        'genre': clean_genres,
                     },
                 )
             if media is None:
@@ -506,7 +517,8 @@ def _apply_mutation(
                 if vis != LibraryFolder.VISIBILITY_PRIVATE and not folder.share_token:
                     folder.ensure_share_token()
         try:
-            folder.save()
+            with transaction.atomic():
+                folder.save()
         except IntegrityError:
             return {'id': client_mut_id, 'status': 'error', 'error': 'A folder with that name already exists'}
         return {'id': client_mut_id, 'status': 'ok', 'server_id': folder.pk}
@@ -575,6 +587,17 @@ def _apply_mutation(
 @mobile_auth_required
 @require_POST
 def delta_sync_view(request):
+    try:
+        return _delta_sync_impl(request)
+    except Exception as exc:
+        logger.exception('Mobile delta_sync_view failed')
+        return JsonResponse(
+            {'error': f'Sync error ({type(exc).__name__}): {str(exc)[:180]}'},
+            status=500,
+        )
+
+
+def _delta_sync_impl(request):
     user = request.mobile_user
     token_obj = request.mobile_token
     data = _parse_json(request)
@@ -582,7 +605,9 @@ def delta_sync_view(request):
         return JsonResponse({'error': 'Invalid JSON payload.'}, status=400)
 
     last_synced_raw = data.get('last_synced_at')
-    last_synced_at = parse_datetime(last_synced_raw) if last_synced_raw else None
+    last_synced_at = parse_datetime(str(last_synced_raw)) if last_synced_raw else None
+    if last_synced_at and timezone.is_naive(last_synced_at):
+        last_synced_at = timezone.make_aware(last_synced_at, dt_timezone.utc)
     mutations = data.get('mutations') or []
     if not isinstance(mutations, list):
         return JsonResponse({'error': 'mutations must be a list.'}, status=400)
@@ -618,14 +643,16 @@ def delta_sync_view(request):
             else {}
         )
         fav_folders_cache = {}
-        with transaction.atomic():
-            for mut in batch_muts:
-                op_name = (mut.get('op') or '').strip()
-                if op_name == 'update_profile':
-                    touched_profile = True
-                elif op_name == 'update_settings':
-                    touched_settings = True
-                try:
+        # Run each mutation inside its own atomic block so a single failed DB write
+        # never aborts the PostgreSQL transaction for the rest of the batch.
+        for mut in batch_muts:
+            op_name = (mut.get('op') or '').strip()
+            if op_name == 'update_profile':
+                touched_profile = True
+            elif op_name == 'update_settings':
+                touched_settings = True
+            try:
+                with transaction.atomic():
                     mutation_results.append(
                         _apply_mutation(
                             user,
@@ -636,13 +663,13 @@ def delta_sync_view(request):
                             fav_folders_cache=fav_folders_cache,
                         )
                     )
-                except Exception as exc:
-                    logger.warning('Mobile sync mutation %s (%s) failed: %s', mut.get('id'), op_name, exc)
-                    mutation_results.append({
-                        'id': mut.get('id'),
-                        'status': 'error',
-                        'error': 'Unable to apply mutation.',
-                    })
+            except Exception as exc:
+                logger.warning('Mobile sync mutation %s (%s) failed: %s', mut.get('id'), op_name, exc)
+                mutation_results.append({
+                    'id': mut.get('id'),
+                    'status': 'error',
+                    'error': f'{type(exc).__name__}: {str(exc)[:120]}',
+                })
 
     if touched_profile:
         profile.refresh_from_db()
