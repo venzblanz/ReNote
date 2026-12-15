@@ -8,7 +8,7 @@ const KEY_VIEW_MODE = 'renote_view_mode_v1';
 const DEFAULT_API_BASE_URL =
   process.env.EXPO_PUBLIC_API_URL ||
   (Constants.expoConfig?.extra?.defaultApiBaseUrl as string) ||
-  'https://renote-j1y3.onrender.com';
+  'https://renote-efzp.onrender.com';
 
 export function normalizeBaseUrl(raw: string): string {
   const trimmed = (raw || '').trim().replace(/\/+$/, '');

@@ -152,7 +152,7 @@ function defaultStatusForType(mediaType: string): string {
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [booted, setBooted] = useState(false);
   const [hasToken, setHasToken] = useState(false);
-  const [apiBaseUrl, setApiBaseUrlState] = useState('https://renote-j1y3.onrender.com');
+  const [apiBaseUrl, setApiBaseUrlState] = useState('https://renote-efzp.onrender.com');
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [settings, setSettings] = useState<UserSettings | null>(null);

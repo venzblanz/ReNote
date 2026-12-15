@@ -10,7 +10,7 @@ npx expo start
 ```
 Scan the QR code with **Expo Go** (Android / iOS).  
 On the Sign In screen (or inside **Settings → Cloud Server URL**), point to either:
-- Your deployed Render URL (default: `https://renote-j1y3.onrender.com`), or
+- Your deployed Render URL (default: `https://renote-efzp.onrender.com`, or testing: `https://renote-c16n.onrender.com`), or
 - Your local PC dev server (e.g. `http://192.168.x.x:8000` running `python manage.py runserver 0.0.0.0:8000`).
 
 ## Build & Distribute (Works Straight from Windows — No Mac Needed)

@@ -203,7 +203,7 @@ export function AuthScreen() {
             <TextInput
               value={serverDraft}
               onChangeText={setServerDraft}
-              placeholder="https://renote-j1y3.onrender.com"
+              placeholder="https://renote-efzp.onrender.com"
               placeholderTextColor="#71717A"
               autoCapitalize="none"
               autoCorrect={false}
