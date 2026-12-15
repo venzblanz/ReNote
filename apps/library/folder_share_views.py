@@ -120,12 +120,15 @@ def shared_folder_view(request, token):
         fi.safe_image = sanitize_image_url(fi.library_log.media.media_image)
         items.append(fi)
 
+    from apps.library.views import MEDIA_GENRES
+
     owner_profile = getattr(folder.user, 'profile', None)
     owner_name = ((owner_profile.profile_name if owner_profile else '') or '').strip() or folder.user.username
 
     return render(request, 'library/shared_folder.html', {
         'folder': folder,
         'items': items,
+        'media_genres': MEDIA_GENRES,
         'owner_username': folder.user.username,
         'owner_display_name': owner_name,
         'owner_public_url': reverse('public_profile', args=[folder.user.username]),

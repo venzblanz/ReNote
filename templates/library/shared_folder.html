@@ -14,9 +14,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:ital,wght@0,300..800;1,300..800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="{% static 'css/shared/base.css' %}?v=3.0.23">
-  <link rel="stylesheet" href="{% static 'css/library/library.css' %}?v=3.0.22">
-  <link rel="stylesheet" href="{% static 'css/user_profile/profile.css' %}?v=3.0.22">
+  <link rel="stylesheet" href="{% static 'css/shared/base.css' %}?v=3.0.25">
+  <link rel="stylesheet" href="{% static 'css/library/library.css' %}?v=3.0.25">
+  <link rel="stylesheet" href="{% static 'css/user_profile/profile.css' %}?v=3.0.25">
 </head>
 <body class="profile-body-flat guest-view-page">
 
@@ -76,9 +76,135 @@
 
   {% if items %}
     <section class="prof-section">
-      <div class="library-grid">
+      <div class="watchlist-controls">
+        <div class="watchlist-status-pills" id="watchlistStatusPills">
+          <button type="button" class="watchlist-status-btn active" data-status="all">All</button>
+          <button type="button" class="watchlist-status-btn" data-status="in_progress">Watching</button>
+          <button type="button" class="watchlist-status-btn" data-status="completed">Completed</button>
+          <button type="button" class="watchlist-status-btn" data-status="on hold">On-Hold</button>
+          <button type="button" class="watchlist-status-btn" data-status="dropped">Dropped</button>
+          <button type="button" class="watchlist-status-btn" data-status="planned">Planned</button>
+        </div>
+        <div class="watchlist-sort-wrapper">
+          <div class="list-view-switcher" id="listViewSwitcher" role="group" aria-label="Display style">
+            <button type="button" class="view-mode-btn active" data-view-mode="grid" title="Poster grid" aria-label="Poster grid">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+            </button>
+            <button type="button" class="view-mode-btn" data-view-mode="list-detailed" title="List with image" aria-label="List with image">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="6" height="7" rx="1"/><line x1="12" y1="6" x2="21" y2="6"/><line x1="12" y1="10" x2="18" y2="10"/><rect x="3" y="13" width="6" height="7" rx="1"/><line x1="12" y1="15" x2="21" y2="15"/><line x1="12" y1="19" x2="18" y2="19"/></svg>
+            </button>
+            <button type="button" class="view-mode-btn" data-view-mode="list-compact" title="Compact list with thumbnail" aria-label="Compact list with thumbnail">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="4" height="4" rx="1"/><line x1="10" y1="6" x2="21" y2="6"/><rect x="3" y="10" width="4" height="4" rx="1"/><line x1="10" y1="12" x2="21" y2="12"/><rect x="3" y="16" width="4" height="4" rx="1"/><line x1="10" y1="18" x2="21" y2="18"/></svg>
+            </button>
+            <button type="button" class="view-mode-btn" data-view-mode="list-text" title="Title-only list" aria-label="Title-only list">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+            </button>
+          </div>
+          <select id="watchlistSortSelect" class="watchlist-sort-select" aria-label="Sort collection">
+            <option value="last_added">Recently Added</option>
+            <option value="rating_desc">Rating (High-Low)</option>
+            <option value="rating_asc">Rating (Low-High)</option>
+            <option value="name_asc">Name (A-Z)</option>
+            <option value="name_desc">Name (Z-A)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="watchlist-filter-container">
+        <div class="watchlist-search-row">
+          <div class="watchlist-search-input-wrap">
+            <svg class="dango-search-icon-svg watchlist-search-icon" viewBox="0 0 512 512" width="16" height="16" fill="currentColor" aria-hidden="true">
+              <path d="M505 442.7L405.3 343c-4.5-4.5-10.6-7-17-7H372c27.6-35.3 44-79.7 44-128C416 93.1 322.9 0 208 0S0 93.1 0 208s93.1 208 208 208c48.3 0 92.7-16.4 128-44v16.3c0 6.4 2.5 12.5 7 17l99.7 99.7c9.4 9.4 24.6 9.4 33.9 0l28.3-28.3c9.4-9.4 9.4-24.6.1-34zM208 336c-70.7 0-128-57.2-128-128 0-70.7 57.2-128 128-128 70.7 0 128 57.2 128 128 0 70.7-57.2 128-128 128z"/>
+            </svg>
+            <input type="text"
+                   id="watchlistSearchInput"
+                   class="watchlist-search-input"
+                   placeholder="Search titles in this collection..."
+                   autocomplete="off">
+            <button type="button" class="watchlist-search-clear" id="watchlistSearchClearBtn" aria-label="Clear search" hidden>✕</button>
+          </div>
+          <div class="watchlist-search-actions">
+            <button type="button" id="watchlistSearchBtn" class="watchlist-search-btn">Search</button>
+            <button type="button" id="filterToggleBtn" class="watchlist-filter-toggle-btn" aria-expanded="false">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
+              </svg>
+              <span>Filters</span>
+              <svg class="toggle-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="watchlist-advanced-filters" id="advancedFilters">
+          <div class="watchlist-filter-divider"></div>
+          <div class="watchlist-filter-grid">
+            <div class="watchlist-filter-item">
+              <label for="filterTypeSelect">Type</label>
+              <select id="filterTypeSelect">
+                <option value="all">All Types</option>
+                <option value="anime">Anime</option>
+                <option value="manga">Manga</option>
+                <option value="movie">Movie</option>
+                <option value="novel">Novel</option>
+                <option value="music">Music</option>
+              </select>
+            </div>
+            <div class="watchlist-filter-item">
+              <label for="filterSeasonSelect">Season</label>
+              <select id="filterSeasonSelect">
+                <option value="all">All Seasons</option>
+                <option value="winter">Winter</option>
+                <option value="spring">Spring</option>
+                <option value="summer">Summer</option>
+                <option value="fall">Fall</option>
+              </select>
+            </div>
+            <div class="watchlist-filter-item">
+              <label for="filterYearSelect">Year</label>
+              <select id="filterYearSelect">
+                <option value="all">All Years</option>
+                <option value="2026">2026</option>
+                <option value="2025">2025</option>
+                <option value="2024">2024</option>
+                <option value="2023">2023</option>
+                <option value="2022">2022</option>
+                <option value="2021">2021</option>
+                <option value="2020">2020</option>
+                <option value="older">Older</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="watchlist-genre-section">
+            <label class="watchlist-genre-label">Genres</label>
+            <div class="watchlist-genre-container" id="watchlistGenreContainer">
+              {% for g in media_genres.all %}
+                <button type="button" class="watchlist-genre-btn" data-genre="{{ g|lower }}">{{ g }}</button>
+              {% endfor %}
+            </div>
+          </div>
+
+          <div class="watchlist-filter-actions">
+            <button type="button" id="resetFiltersBtn" class="watchlist-reset-btn">Reset All</button>
+            <button type="button" id="applyFiltersBtn" class="watchlist-apply-btn">Apply Filters</button>
+          </div>
+        </div>
+      </div>
+
+      <p class="watchlist-no-matches" id="folderNoMatches" style="display: none; padding: 24px; text-align: center; color: var(--dim); background: rgba(255, 255, 255, 0.03); border-radius: 12px; margin-bottom: 24px; border: 1px solid rgba(255, 255, 255, 0.06);">No titles found matching the selected filters.</p>
+
+      <div class="library-grid folder-items-grid" id="folderItemsGrid">
         {% for fi in items %}
-          <div class="media-card">
+          <div class="media-card folder-item-card"
+               data-item-id="{{ fi.id }}"
+               data-title="{{ fi.library_log.media.media_title }}"
+               data-type="{{ fi.library_log.media.media_type|lower }}"
+               data-status="{{ fi.library_log.status|lower }}"
+               data-season="{{ fi.library_log.media.release_season }}"
+               data-genres="{% if fi.library_log.media.genre %}{% for g in fi.library_log.media.genre %}{{ g|lower }},{% endfor %}{% endif %}"
+               data-rate="{{ fi.library_log.personal_rate|default:0 }}"
+               data-date="{{ fi.added_at|date:'U'|default:0 }}"
+               data-year="{% if fi.library_log.media.media_release_date %}{{ fi.library_log.media.media_release_date|date:'Y' }}{% endif %}">
             <div class="cover">
               {% if fi.safe_image %}
                 <img src="{{ fi.safe_image }}" alt="{{ fi.library_log.media.media_title }}" loading="lazy" decoding="async" onerror="this.onerror=null; this.src='{% static 'images/hero_character_purple.jpg' %}';">
@@ -96,6 +222,11 @@
                 {% else %}
                   <span class="stars unrated">Unrated</span>
                 {% endif %}
+                {% if fi.library_log.rewatch_count %}
+                  <span class="rewatch">{{ fi.library_log.rewatch_count }} rewatch{{ fi.library_log.rewatch_count|pluralize:"es" }}</span>
+                {% else %}
+                  <span class="rewatch-zero">0 rewatches</span>
+                {% endif %}
               </div>
             </div>
           </div>
@@ -106,6 +237,8 @@
     <p class="prof-empty-note">This shared folder currently has no public titles.</p>
   {% endif %}
 </main>
+
+<script src="{% static 'js/library/folders.js' %}?v=3.0.25"></script>
 
 <script>
 (function () {
