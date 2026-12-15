@@ -1,10 +1,16 @@
 import logging
 from django import forms
-from django.contrib.auth.forms import PasswordResetForm, SetPasswordForm
+from django.contrib.auth import get_user_model
+from django.contrib.auth.forms import SetPasswordForm
+from django.contrib.auth.tokens import default_token_generator
+from django.contrib.sites.shortcuts import get_current_site
 from django.core.mail import EmailMultiAlternatives
 from django.template import loader
+from django.utils.encoding import force_bytes
+from django.utils.http import urlsafe_base64_encode
 
 logger = logging.getLogger(__name__)
+UserModel = get_user_model()
 
 
 def _mask_email(email):
@@ -17,24 +23,39 @@ def _mask_email(email):
     return f'{prefix}***@{domain}'
 
 
-class CustomPasswordResetForm(PasswordResetForm):
+class CustomPasswordResetForm(forms.Form):
     """
-    Custom password reset form with styled email input matching renote's auth design.
+    Username-based password reset form: looks up the account by username and sends
+    the recovery link to the email address linked to that account without revealing
+    account existence or email addresses on screen.
     """
-    email = forms.EmailField(
-        label="Email address",
-        max_length=254,
-        widget=forms.EmailInput(
+    username = forms.CharField(
+        label="Username",
+        max_length=150,
+        widget=forms.TextInput(
             attrs={
-                "id": "id_email",
-                "name": "email",
-                "placeholder": "you@example.com",
-                "autocomplete": "email",
+                "id": "id_username",
+                "name": "username",
+                "placeholder": "Enter your username",
+                "autocomplete": "username",
                 "required": True,
                 "autofocus": True,
             }
         ),
     )
+
+    def get_users(self, username):
+        clean_username = (username or '').strip()
+        if not clean_username:
+            return []
+        active_users = UserModel._default_manager.filter(
+            username__iexact=clean_username,
+            is_active=True,
+        )
+        return [
+            u for u in active_users
+            if u.has_usable_password() and getattr(u, 'email', None)
+        ]
 
     def send_mail(
         self,
@@ -68,6 +89,49 @@ class CustomPasswordResetForm(PasswordResetForm):
                 masked_email,
                 exc.__class__.__name__,
                 exc_info=True,
+            )
+
+    def save(
+        self,
+        domain_override=None,
+        subject_template_name="registration/password_reset_subject.txt",
+        email_template_name="registration/password_reset_email.html",
+        use_https=False,
+        token_generator=default_token_generator,
+        from_email=None,
+        request=None,
+        html_email_template_name=None,
+        extra_email_context=None,
+    ):
+        username = self.cleaned_data["username"]
+        if not domain_override:
+            current_site = get_current_site(request)
+            site_name = current_site.name
+            domain = current_site.domain
+        else:
+            site_name = domain = domain_override
+
+        for user in self.get_users(username):
+            user_email = getattr(user, 'email', '')
+            if not user_email:
+                continue
+            context = {
+                "email": user_email,
+                "domain": domain,
+                "site_name": site_name,
+                "uid": urlsafe_base64_encode(force_bytes(user.pk)),
+                "user": user,
+                "token": token_generator.make_token(user),
+                "protocol": "https" if use_https else "http",
+                **(extra_email_context or {}),
+            }
+            self.send_mail(
+                subject_template_name,
+                email_template_name,
+                context,
+                from_email,
+                user_email,
+                html_email_template_name=html_email_template_name,
             )
 
 

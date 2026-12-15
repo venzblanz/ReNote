@@ -22,17 +22,17 @@ class RateLimitedLoginView(auth_views.LoginView):
 
 
 class RateLimitedPasswordResetView(auth_views.PasswordResetView):
-    """PasswordResetView with per-IP and per-email throttling to prevent quota abuse and spam."""
+    """PasswordResetView with per-IP and per-username throttling to prevent quota abuse and spam."""
 
     def post(self, request, *args, **kwargs):
         limited_ip, _ = is_rate_limited(request, 'pw_reset_ip', limit=5, window_seconds=900, include_user=False)
-        email_ident = (request.POST.get('email') or '').strip().lower()[:254]
-        limited_email = False
-        if email_ident:
-            allowed_email, _ = check_rate_limit('pw_reset_email', email_ident, limit=3, window_seconds=900)
-            limited_email = not allowed_email
+        user_ident = (request.POST.get('username') or request.POST.get('email') or '').strip().lower()[:150]
+        limited_user = False
+        if user_ident:
+            allowed_user, _ = check_rate_limit('pw_reset_user', user_ident, limit=3, window_seconds=900)
+            limited_user = not allowed_user
 
-        if limited_ip or limited_email:
+        if limited_ip or limited_user:
             form = self.get_form()
             form.add_error(None, 'Too many password reset requests. Please wait 15 minutes before trying again.')
             return self.render_to_response(self.get_context_data(form=form), status=429)
