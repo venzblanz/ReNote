@@ -10,21 +10,25 @@ from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.http import JsonResponse
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.db import IntegrityError, transaction
-from django.db.models import Count, F, Prefetch, Subquery, Case, When, Value, IntegerField
-from django.db.models.functions import Greatest, Least
+from django.db.models import Count, F, Prefetch, Q, Subquery, Case, When, Value, IntegerField, Window
+from django.db.models.functions import Greatest, Least, RowNumber
 from apps.media_catalog.models import Media
 from apps.user_library_log.models import UserLibraryLog, LibraryFolder, FolderItem
 from renote.security import clamp_int, is_rate_limited, sanitize_genre_list, sanitize_image_url
-from .api import search_media_page
+from apps.library.recommendations import get_suggested_titles
+from apps.library.secret_mode import is_secret_mode_active
+from apps.library.watch_links import get_legal_watch_links
+from .api import enrich_media_tags_if_sparse, search_media_page
 
 logger = logging.getLogger(__name__)
 
-ALLOWED_MEDIA_TYPES = {'anime', 'manga', 'movie', 'novel'}
+ALLOWED_MEDIA_TYPES = {'anime', 'manga', 'movie', 'novel', 'music'}
 ALLOWED_STATUSES = {
-    'watching', 'reading', 'plan to watch', 'plan to read',
-    'completed', 'on hold', 'dropped',
+    'watching', 'reading', 'listening', 'plan to watch', 'plan to read',
+    'plan to listen', 'completed', 'on hold', 'dropped',
 }
 MAX_REWATCH_COUNT = 10000
 MAX_NOTE_LENGTH = 5000
@@ -40,33 +44,68 @@ SEASON_MONTHS = {
 
 MEDIA_GENRES = {
     'all': [
-        'Action', 'Adventure', 'Comedy', 'Drama', 'Fantasy', 'Horror',
-        'Mystery', 'Psychological', 'Romance', 'Sci-Fi', 'Slice of Life',
-        'Supernatural', 'Thriller',
+        'Action', 'Adventure', 'Animation', 'Avant Garde', 'Award Winning', 'Biography',
+        'Boys Love', 'Comedy', 'Crime', 'Cyberpunk', 'Dark Fantasy', 'Documentary',
+        'Drama', 'Dystopian', 'Ecchi', 'Family', 'Fantasy', 'Girls Love', 'Gourmet',
+        'Harem', 'Historical', 'Horror', 'Isekai', 'Josei', 'LitRPG', 'Mahou Shoujo',
+        'Martial Arts', 'Mecha', 'Medical', 'Military', 'Music', 'Musical', 'Mystery',
+        'Non-Fiction', 'Parody', 'Philosophy', 'Psychological', 'Romance', 'School',
+        'Sci-Fi', 'Seinen', 'Shoujo', 'Shounen', 'Slice of Life', 'Space', 'Sports',
+        'Super Power', 'Supernatural', 'Suspense', 'Thriller', 'Tragedy', 'Vampire',
+        'War', 'Western',
     ],
     'anime': [
-        'Action', 'Adventure', 'Comedy', 'Drama', 'Ecchi', 'Fantasy', 'Horror',
-        'Mahou Shoujo', 'Mecha', 'Music', 'Mystery', 'Psychological',
-        'Romance', 'Sci-Fi', 'Slice of Life', 'Sports', 'Supernatural', 'Thriller',
+        'Action', 'Adventure', 'Avant Garde', 'Award Winning', 'Boys Love', 'Comedy',
+        'Cyberpunk', 'Demons', 'Drama', 'Ecchi', 'Fantasy', 'Game', 'Girls Love',
+        'Gore', 'Gourmet', 'Harem', 'Historical', 'Horror', 'Idol', 'Isekai', 'Josei',
+        'Kids', 'Magic', 'Mahou Shoujo', 'Martial Arts', 'Mecha', 'Medical', 'Military',
+        'Music', 'Mystery', 'Mythology', 'Parody', 'Police', 'Post-Apocalyptic',
+        'Psychological', 'Reincarnation', 'Reverse Harem', 'Romance', 'Samurai',
+        'School', 'Sci-Fi', 'Seinen', 'Shoujo', 'Shounen', 'Slice of Life', 'Space',
+        'Sports', 'Super Power', 'Supernatural', 'Survival', 'Suspense', 'Thriller',
+        'Time Manipulation', 'Tragedy', 'Vampire', 'Video Games',
     ],
     'manga': [
-        'Action', 'Adventure', 'Comedy', 'Drama', 'Ecchi', 'Fantasy', 'Horror',
-        'Mystery', 'Psychological', 'Romance', 'Sci-Fi', 'Slice of Life',
-        'Sports', 'Supernatural', 'Thriller',
+        'Action', 'Adventure', 'Avant Garde', 'Award Winning', 'Boys Love', 'Comedy',
+        'Crime', 'Cyberpunk', 'Demons', 'Doujinshi', 'Drama', 'Ecchi', 'Fantasy',
+        'Gender Bender', 'Girls Love', 'Gore', 'Gourmet', 'Harem', 'Historical',
+        'Horror', 'Isekai', 'Josei', 'Magic', 'Mahou Shoujo', 'Martial Arts', 'Mecha',
+        'Medical', 'Military', 'Music', 'Mystery', 'One-Shot', 'Parody', 'Police',
+        'Post-Apocalyptic', 'Psychological', 'Reincarnation', 'Reverse Harem',
+        'Romance', 'Samurai', 'School', 'Sci-Fi', 'Seinen', 'Shoujo', 'Shounen',
+        'Slice of Life', 'Space', 'Sports', 'Super Power', 'Supernatural', 'Survival',
+        'Suspense', 'Thriller', 'Tragedy', 'Vampire', 'Webtoon',
     ],
     'movie': [
-        'Action', 'Adventure', 'Animation', 'Comedy', 'Crime', 'Documentary',
-        'Drama', 'Family', 'Fantasy', 'Horror', 'Music', 'Mystery',
-        'Romance', 'Sci-Fi', 'Thriller', 'War',
+        'Action', 'Adventure', 'Animation', 'Biography', 'Comedy', 'Crime',
+        'Cyberpunk', 'Documentary', 'Drama', 'Dystopian', 'Family', 'Fantasy',
+        'Film Noir', 'History', 'Horror', 'Martial Arts', 'Music', 'Musical',
+        'Mystery', 'Noir', 'Psychological', 'Romance', 'Sci-Fi', 'Short', 'Sport',
+        'Superhero', 'Supernatural', 'Suspense', 'Thriller', 'TV Movie', 'War',
+        'Western',
     ],
     'novel': [
-        'Action', 'Adventure', 'Fantasy', 'Historical', 'Horror',
-        'Mystery', 'Non-Fiction', 'Romance', 'Sci-Fi', 'Thriller',
+        'Action', 'Adventure', 'Biography', 'Classics', 'Comedy', 'Crime', 'Cyberpunk',
+        'Dark Fantasy', 'Drama', 'Dystopian', 'Fantasy', 'Folklore', 'Gothic', 'Harem',
+        'Historical', 'Horror', 'Isekai', 'LitRPG', 'Magic', 'Martial Arts', 'Mecha',
+        'Mystery', 'Mythology', 'Non-Fiction', 'Philosophy', 'Poetry', 'Political',
+        'Post-Apocalyptic', 'Psychological', 'Reincarnation', 'Romance', 'Sci-Fi',
+        'Slice of Life', 'Steampunk', 'Supernatural', 'Suspense', 'Thriller', 'Tragedy',
+        'Urban Fantasy', 'Xianxia', 'Young Adult',
+    ],
+    'music': [
+        'Acoustic', 'Alternative', 'Ambient', 'Anime OST', 'Blues', 'Chillhop',
+        'City Pop', 'Classical', 'Country', 'Dance', 'Drum & Bass', 'Electronic',
+        'Eurobeat', 'Folk', 'Funk', 'Game OST', 'Gospel', 'Hip-Hop', 'House', 'Indie',
+        'Instrumental', 'Jazz', 'J-Pop', 'J-Rock', 'K-Pop', 'Latin', 'Lo-Fi', 'Metal',
+        'Orchestral', 'Phonk', 'Pop', 'Punk', 'R&B', 'Rap', 'Reggae', 'Rock', 'Shoegaze',
+        'Soul', 'Soundtrack', 'Synthwave', 'Techno', 'Trap', 'Vocaloid',
     ],
 }
 
 @login_required
 def library_view(request):
+    secret_active = is_secret_mode_active(request)
     status_filter = (request.GET.get('status') or 'all').strip().lower()
     type_filter = (request.GET.get('type') or request.GET.get('tab') or 'all').strip().lower()
     season_filter = (request.GET.get('season') or 'all').strip().lower()
@@ -77,14 +116,18 @@ def library_view(request):
     selected_genres = [g.strip().lower() for g in genres_raw.split(',') if g.strip()][:15]
     page = clamp_int(request.GET.get('page', 1), 1, 10000, default=1)
 
-    qs = UserLibraryLog.objects.filter(user=request.user).select_related('media')
+    qs = UserLibraryLog.objects.filter(
+        user=request.user,
+        is_deleted=False,
+        is_secret=secret_active,
+    ).select_related('media')
     has_filters = False
 
     if status_filter == 'in_progress':
-        qs = qs.filter(status__in=('watching', 'reading', 'in_progress'))
+        qs = qs.filter(status__in=('watching', 'reading', 'listening', 'in_progress'))
         has_filters = True
     elif status_filter == 'planned':
-        qs = qs.filter(status__in=('plan to watch', 'plan to read', 'planned'))
+        qs = qs.filter(status__in=('plan to watch', 'plan to read', 'plan to listen', 'planned'))
         has_filters = True
     elif status_filter == 'completed':
         qs = qs.filter(status='completed')
@@ -151,20 +194,40 @@ def library_view(request):
             if all(any(cg == g or g in cg or cg in g for cg in card_genres) for g in selected_genres):
                 matched.append(log)
         total_matching = len(matched)
+        total_pages = max(1, math.ceil(total_matching / LIBRARY_PAGE_SIZE)) if total_matching else 1
+        if page > total_pages:
+            page = total_pages
+            start = (page - 1) * LIBRARY_PAGE_SIZE
+            end = start + LIBRARY_PAGE_SIZE
         logs_page = matched[start:end]
-        has_next = end < total_matching
+        has_next = page < total_pages
     else:
         total_matching = qs.count()
+        total_pages = max(1, math.ceil(total_matching / LIBRARY_PAGE_SIZE)) if total_matching else 1
+        if page > total_pages:
+            page = total_pages
+            start = (page - 1) * LIBRARY_PAGE_SIZE
+            end = start + LIBRARY_PAGE_SIZE
         logs_page = list(qs[start:end])
-        has_next = end < total_matching
+        has_next = page < total_pages
 
     for log in logs_page:
         log.safe_image = sanitize_image_url(log.media.media_image)
 
     total_library_count = (
-        UserLibraryLog.objects.filter(user=request.user).count() if has_filters else total_matching
+        UserLibraryLog.objects.filter(
+            user=request.user,
+            is_deleted=False,
+            is_secret=secret_active,
+        ).count()
+        if has_filters
+        else total_matching
     )
-    loaded_through = min(start + len(logs_page), total_matching)
+    start_index = start + 1 if logs_page else 0
+    end_index = start + len(logs_page)
+    loaded_through = min(end_index, total_matching)
+    has_prev = page > 1
+    prev_page = page - 1 if has_prev else None
     next_page = page + 1 if has_next else None
 
     is_json = (
@@ -186,15 +249,21 @@ def library_view(request):
                 'image': log.safe_image,
                 'personal_rate': log.personal_rate,
                 'rewatch_count': log.rewatch_count or 0,
+                'added_ts': int(log.date_added.timestamp()) if log.date_added else 0,
                 'detail_url': reverse('library:detail', kwargs={'media_id': log.media.id}),
             })
         return JsonResponse({
             'items': items_payload,
             'page': page,
+            'total_pages': total_pages,
             'page_size': LIBRARY_PAGE_SIZE,
             'total_matching': total_matching,
             'total_library_count': total_library_count,
+            'start_index': start_index,
+            'end_index': end_index,
             'loaded_through': loaded_through,
+            'has_prev': has_prev,
+            'prev_page': prev_page,
             'has_next': has_next,
             'next_page': next_page,
         })
@@ -204,10 +273,15 @@ def library_view(request):
         'media_genres': MEDIA_GENRES,
         'media_genres_json': json.dumps(MEDIA_GENRES),
         'page': page,
+        'total_pages': total_pages,
         'page_size': LIBRARY_PAGE_SIZE,
         'total_matching': total_matching,
         'total_library_count': total_library_count,
+        'start_index': start_index,
+        'end_index': end_index,
         'loaded_through': loaded_through,
+        'has_prev': has_prev,
+        'prev_page': prev_page,
         'has_next': has_next,
         'next_page': next_page,
         'active_status': status_filter,
@@ -335,6 +409,13 @@ def add_title_view(request):
     if is_json:
         return JsonResponse(response_payload)
 
+    secret_active = is_secret_mode_active(request)
+    suggestions_bundle = get_suggested_titles(
+        request.user,
+        is_secret=secret_active,
+        limit=12,
+    )
+
     return render(request, 'library/add_title.html', {
         'results': results,
         'media_type': media_type,
@@ -344,13 +425,15 @@ def add_title_view(request):
         'media_genres_json': json.dumps(MEDIA_GENRES),
         'available_genres': MEDIA_GENRES.get(media_type, MEDIA_GENRES['anime']),
         'initial_search_state': response_payload,
+        'suggested_titles': suggestions_bundle['suggestions'],
+        'taste_profile': suggestions_bundle['taste'],
         'error': error,
     })
 
-def _build_add_back_url(query, media_type, genre):
-    """Build a safe return URL back to the Add Title page with active search filters."""
+def _build_add_back_url(query, media_type, genre, page=1):
+    """Build a safe return URL back to the Add Title page with active search filters and page."""
     mtype = (media_type or 'anime').strip().lower()
-    if mtype not in ('anime', 'manga', 'movie', 'novel'):
+    if mtype not in ('anime', 'manga', 'movie', 'novel', 'music'):
         mtype = 'anime'
 
     params = {'media_type': mtype}
@@ -358,6 +441,12 @@ def _build_add_back_url(query, media_type, genre):
         params['q'] = query
     if genre and genre.lower() != 'all':
         params['genre'] = genre
+    try:
+        p = int(page)
+    except (TypeError, ValueError):
+        p = 1
+    if p > 1:
+        params['page'] = p
     return f"{reverse('library:add')}?{urlencode(params)}"
 
 def _parse_preview_date(date_str):
@@ -420,6 +509,7 @@ def media_preview_view(request):
             request.POST.get('search_q', '').strip()[:120],
             request.POST.get('search_media_type', ''),
             request.POST.get('search_genre', '').strip()[:40],
+            request.POST.get('search_page', '1'),
         )
         if not external_id and not media_title:
             return redirect(back_url)
@@ -477,14 +567,20 @@ def media_preview_view(request):
             existing_log = UserLibraryLog.objects.filter(
                 user=request.user,
                 media=existing_media,
+                is_deleted=False,
+                is_secret=is_secret_mode_active(request),
             ).first()
 
+    mtype_preview = (media_data.get('media_type') or 'anime').strip().lower()
     return render(request, 'library/media_preview.html', {
         'media': media_data,
         'back_url': raw_item.get('back_url') or reverse('library:add'),
         'is_in_library': existing_log is not None,
         'existing_media': existing_media,
         'existing_log': existing_log,
+        'is_reading': mtype_preview in ('manga', 'novel', 'light novel'),
+        'is_music': mtype_preview == 'music',
+        'legal_watch_links': get_legal_watch_links(media_data),
     })
 
 @login_required
@@ -542,21 +638,38 @@ def save_title_view(request):
     except IntegrityError:
         media = Media.objects.get(external_id=external_id, media_type=media_type)
 
+    secret_active = is_secret_mode_active(request)
     mtype = (media.media_type or '').strip().lower()
-    default_status = 'plan to read' if mtype in ('manga', 'novel', 'light novel') else 'plan to watch'
+    if mtype == 'music':
+        default_status = 'plan to listen'
+    elif mtype in ('manga', 'novel', 'light novel'):
+        default_status = 'plan to read'
+    else:
+        default_status = 'plan to watch'
 
     try:
         with transaction.atomic():
             log_entry, created = UserLibraryLog.objects.get_or_create(
                 user=request.user,
                 media=media,
-                defaults={'status': default_status}
+                defaults={'status': default_status, 'is_secret': secret_active}
             )
+            if not created and log_entry.is_deleted:
+                log_entry.is_deleted = False
+                log_entry.is_secret = secret_active
+                log_entry.status = default_status
+                log_entry.save(update_fields=['is_deleted', 'is_secret', 'status', 'updated_at'])
+                created = True
     except IntegrityError:
         log_entry = UserLibraryLog.objects.get(user=request.user, media=media)
         created = False
 
-    message = f'Added "{media.media_title}" to your library!' if created else f'"{media.media_title}" is already in your library.'
+    if created:
+        message = f'Added "{media.media_title}" to your library!'
+    elif secret_active and not log_entry.is_secret:
+        message = f'"{media.media_title}" is already in your Normal library — open it there to move it to Incognito Mode.'
+    else:
+        message = f'"{media.media_title}" is already in your library.'
 
     if is_json:
         return JsonResponse({
@@ -578,7 +691,7 @@ def save_title_view(request):
     return redirect('library:list')
 
 def _get_safe_library_back_url(request, raw_url=None):
-    """Return a validated URL pointing back to the library list or folder detail."""
+    """Return a validated internal return URL preserving query filters and pagination state."""
     library_url = reverse('library:list')
     candidate = (raw_url or '').strip()
     if not candidate:
@@ -590,9 +703,30 @@ def _get_safe_library_back_url(request, raw_url=None):
     ):
         return library_url
     parsed = urlparse(candidate)
-    if parsed.path != library_url and not parsed.path.startswith('/library/folders'):
+    path = parsed.path or '/'
+    allowed_exact = {'/', library_url, '/library/add/', '/profile/'}
+    allowed_prefixes = ('/library/folders', '/library/import-history', '/library/import-export', '/library/notifications')
+    if path not in allowed_exact and not path.startswith(allowed_prefixes):
         return library_url
-    return candidate
+    # Preserve relative path + query so filters/page never get lost
+    return f"{path}?{parsed.query}" if parsed.query else path
+
+
+def _back_label_for_url(back_url: str) -> str:
+    path = urlparse(back_url or '/library/').path or '/library/'
+    if path == '/':
+        return 'Back to Dashboard'
+    if path.startswith('/library/folders'):
+        return 'Back to Folder'
+    if path.startswith('/library/add'):
+        return 'Back to Search'
+    if path.startswith('/library/import-history'):
+        return 'Back to Import Job'
+    if path.startswith('/library/notifications'):
+        return 'Back to Notifications'
+    if path.startswith('/profile'):
+        return 'Back to Profile'
+    return 'Back to Library'
 
 def _build_detail_redirect_url(media_id, back_url):
     detail_url = reverse('library:detail', kwargs={'media_id': media_id})
@@ -600,53 +734,152 @@ def _build_detail_redirect_url(media_id, back_url):
         return f"{detail_url}?{urlencode({'back': back_url})}"
     return detail_url
 
-def get_or_create_favorites_folder(user):
+def attach_folder_preview_items(folders, *, secret_active: bool, per_folder: int = 4):
+    """Attach at most `per_folder` active preview FolderItems per folder in one bounded query."""
+    folder_list = list(folders)
+    if not folder_list:
+        return folder_list
+    folder_ids = [f.id for f in folder_list]
+    ranked = (
+        FolderItem.objects.filter(
+            folder_id__in=folder_ids,
+            is_deleted=False,
+            library_log__is_deleted=False,
+            library_log__is_secret=secret_active,
+        )
+        .annotate(
+            _rn=Window(
+                expression=RowNumber(),
+                partition_by=[F('folder_id')],
+                order_by=F('added_at').desc(),
+            )
+        )
+        .filter(_rn__lte=per_folder)
+        .select_related('library_log__media')
+        .order_by('folder_id', '-added_at')
+    )
+    by_folder = {}
+    for fi in ranked:
+        fi.safe_image = sanitize_image_url(fi.library_log.media.media_image)
+        by_folder.setdefault(fi.folder_id, []).append(fi)
+    for f in folder_list:
+        f.preview_items = by_folder.get(f.id, [])
+    return folder_list
+
+
+def get_or_create_favorites_folder(user, is_secret=False):
+    folder_name = 'Secret Favorites' if is_secret else 'Favorites'
+    folder_desc = (
+        'Your incognito favorited titles.'
+        if is_secret
+        else 'Your favorited anime, manga, movies, novels, and music.'
+    )
     try:
         with transaction.atomic():
             fav_folder, _ = LibraryFolder.objects.get_or_create(
                 user=user,
-                name='Favorites',
-                defaults={'description': 'Your favorited anime, manga, and movies.'}
+                name=folder_name,
+                is_secret=is_secret,
+                is_deleted=False,
+                defaults={'description': folder_desc}
             )
     except IntegrityError:
-        fav_folder = LibraryFolder.objects.get(user=user, name='Favorites')
-    fav_logs = UserLibraryLog.objects.filter(user=user, is_favorite=True)
+        fav_folder = LibraryFolder.objects.get(user=user, name=folder_name, is_secret=is_secret, is_deleted=False)
+    if fav_folder.is_secret != is_secret:
+        fav_folder.is_secret = is_secret
+        fav_folder.save(update_fields=['is_secret', 'updated_at'])
+
+    fav_logs = UserLibraryLog.objects.filter(
+        user=user,
+        is_deleted=False,
+        is_secret=is_secret,
+        is_favorite=True,
+    )
     fav_log_ids = set(fav_logs.values_list('id', flat=True))
 
-    existing_items = FolderItem.objects.filter(folder=fav_folder)
-    existing_log_ids = set(existing_items.values_list('library_log_id', flat=True))
+    now = timezone.now()
+    existing_rows = list(FolderItem.objects.filter(folder=fav_folder).values_list('library_log_id', 'is_deleted'))
+    all_existing_ids = {lid for lid, _ in existing_rows}
+    soft_deleted_ids = {lid for lid, is_del in existing_rows if is_del}
 
-    missing_log_ids = fav_log_ids - existing_log_ids
+    restore_ids = fav_log_ids & soft_deleted_ids
+    if restore_ids:
+        FolderItem.objects.filter(folder=fav_folder, library_log_id__in=restore_ids).update(
+            is_deleted=False,
+            added_at=now,
+            updated_at=now,
+        )
+
+    missing_log_ids = fav_log_ids - all_existing_ids
     if missing_log_ids:
         FolderItem.objects.bulk_create([
             FolderItem(folder=fav_folder, library_log_id=lid)
             for lid in missing_log_ids
         ], ignore_conflicts=True)
-
-    extra_log_ids = existing_log_ids - fav_log_ids
-    if extra_log_ids:
-        FolderItem.objects.filter(folder=fav_folder, library_log_id__in=extra_log_ids).delete()
-
+    # Soft-delete any active items no longer in the same mode or unfavorited
+    active_ids = {lid for lid, is_del in existing_rows if not is_del}
+    stale_ids = active_ids - fav_log_ids
+    if stale_ids:
+        FolderItem.objects.filter(folder=fav_folder, library_log_id__in=stale_ids).update(
+            is_deleted=True,
+            updated_at=now,
+        )
     return fav_folder
 
+
 def _sync_user_log_to_favorites_folder(user_log):
-    fav_folder = get_or_create_favorites_folder(user_log.user)
-    if user_log.is_favorite:
-        FolderItem.objects.get_or_create(folder=fav_folder, library_log=user_log)
+    fav_folder = get_or_create_favorites_folder(user_log.user, is_secret=user_log.is_secret)
+    opposite_name = 'Favorites' if user_log.is_secret else 'Secret Favorites'
+    now = timezone.now()
+    FolderItem.objects.filter(
+        folder__user=user_log.user,
+        folder__name=opposite_name,
+        library_log=user_log,
+        is_deleted=False,
+    ).update(is_deleted=True, updated_at=now)
+    if user_log.is_favorite and not user_log.is_deleted:
+        fi, created = FolderItem.objects.get_or_create(folder=fav_folder, library_log=user_log)
+        if not created and fi.is_deleted:
+            fi.is_deleted = False
+            fi.added_at = now
+            fi.save(update_fields=['is_deleted', 'added_at', 'updated_at'])
     else:
-        FolderItem.objects.filter(folder=fav_folder, library_log=user_log).delete()
+        FolderItem.objects.filter(folder=fav_folder, library_log=user_log, is_deleted=False).update(
+            is_deleted=True,
+            updated_at=now,
+        )
 
 @login_required
 def media_detail_view(request, media_id):
+    secret_active = is_secret_mode_active(request)
+    from apps.library.secret_mode import has_secret_pin
+    pin_configured = has_secret_pin(request.user)
     media = get_object_or_404(Media, id=media_id)
-    user_log = UserLibraryLog.objects.filter(user=request.user, media=media).first()
+    enrich_media_tags_if_sparse(media)
+    user_log = UserLibraryLog.objects.filter(user=request.user, media=media, is_deleted=False).first()
+    if user_log and user_log.is_secret and not secret_active:
+        messages.info(request, 'Unlock Incognito Mode to view this hidden title.')
+        return redirect('library:list')
     back_url = _get_safe_library_back_url(
         request,
         request.POST.get('back') or request.GET.get('back') or request.META.get('HTTP_REFERER'),
     )
 
-    is_reading = (media.media_type or '').strip().lower() in ('manga', 'novel', 'light novel')
-    if is_reading:
+    mtype = (media.media_type or '').strip().lower()
+    is_reading = mtype in ('manga', 'novel', 'light novel')
+    is_music = mtype == 'music'
+    if is_music:
+        status_options = [
+            ('listening', 'Listening'),
+            ('plan to listen', 'Plan to Listen'),
+            ('completed', 'Completed'),
+            ('on hold', 'On Hold'),
+            ('dropped', 'Dropped'),
+        ]
+        rewatch_label = 'Replays'
+        rewatch_noun = 'replay'
+        default_status = 'plan to listen'
+    elif is_reading:
         status_options = [
             ('reading', 'Reading'),
             ('plan to read', 'Plan to Read'),
@@ -656,6 +889,7 @@ def media_detail_view(request, media_id):
         ]
         rewatch_label = 'Rereads'
         rewatch_noun = 'reread'
+        default_status = 'plan to read'
     else:
         status_options = [
             ('watching', 'Watching'),
@@ -666,33 +900,76 @@ def media_detail_view(request, media_id):
         ]
         rewatch_label = 'Rewatches'
         rewatch_noun = 'rewatch'
+        default_status = 'plan to watch'
 
     if request.method == 'POST':
         action = request.POST.get('action', 'save_all')
         if action == 'add_to_library':
-            default_status = 'plan to read' if is_reading else 'plan to watch'
             user_log, created = UserLibraryLog.objects.get_or_create(
                 user=request.user,
                 media=media,
-                defaults={'status': default_status}
+                defaults={'status': default_status, 'is_secret': secret_active}
             )
+            if not created and user_log.is_deleted:
+                user_log.is_deleted = False
+                user_log.is_secret = secret_active
+                user_log.status = default_status
+                user_log.save(update_fields=['is_deleted', 'is_secret', 'status', 'updated_at'])
             messages.success(request, f'Added "{media.media_title}" to your library!')
             return redirect(_build_detail_redirect_url(media.id, back_url))
 
         elif action == 'remove_from_library':
             if user_log:
-                user_log.delete()
+                now = timezone.now()
+                user_log.is_deleted = True
+                user_log.is_favorite = False
+                user_log.save(update_fields=['is_deleted', 'is_favorite', 'updated_at'])
+                FolderItem.objects.filter(library_log=user_log).update(
+                    is_deleted=True,
+                    updated_at=now,
+                )
                 messages.info(request, f'Removed "{media.media_title}" from your library.')
             return redirect(back_url)
 
+        elif action == 'toggle_secret':
+            if not user_log:
+                return redirect(_build_detail_redirect_url(media.id, back_url))
+            if not pin_configured:
+                messages.error(request, 'Set an Incognito Mode PIN in Settings before hiding titles.')
+                return redirect(_build_detail_redirect_url(media.id, back_url))
+            user_log.is_secret = not user_log.is_secret
+            user_log.save(update_fields=['is_secret', 'updated_at'])
+            FolderItem.objects.filter(
+                library_log=user_log,
+                folder__user=request.user,
+            ).exclude(folder__is_secret=user_log.is_secret).update(
+                is_deleted=True,
+                updated_at=timezone.now(),
+            )
+            _sync_user_log_to_favorites_folder(user_log)
+            if user_log.is_secret:
+                messages.success(request, f'Moved "{media.media_title}" to Incognito Mode.')
+                if not secret_active:
+                    return redirect('library:list')
+            else:
+                messages.success(request, f'Moved "{media.media_title}" back to Normal Library.')
+                if secret_active:
+                    return redirect('library:list')
+            return redirect(_build_detail_redirect_url(media.id, back_url))
+
         elif action == 'save_all':
             if not user_log:
-                default_status = 'plan to read' if is_reading else 'plan to watch'
-                user_log = UserLibraryLog.objects.create(
+                user_log, created = UserLibraryLog.objects.get_or_create(
                     user=request.user,
                     media=media,
-                    status=default_status
+                    defaults={
+                        'status': default_status,
+                        'is_secret': secret_active,
+                    },
                 )
+                if not created and user_log.is_deleted:
+                    user_log.is_deleted = False
+                    user_log.is_secret = secret_active
 
             status_val = (request.POST.get('status') or '').strip().lower()
             if status_val in ALLOWED_STATUSES:
@@ -726,9 +1003,13 @@ def media_detail_view(request, media_id):
         'is_in_library': user_log is not None,
         'status_options': status_options,
         'is_reading': is_reading,
+        'is_music': is_music,
         'rewatch_label': rewatch_label,
         'rewatch_noun': rewatch_noun,
         'back_url': back_url,
+        'back_label': _back_label_for_url(back_url),
+        'legal_watch_links': get_legal_watch_links(media),
+        'has_secret_pin': pin_configured,
     }
     return render(request, 'library/media_detail.html', context)
 
@@ -749,8 +1030,11 @@ def update_library_log_view(request, media_id):
     if limited:
         return JsonResponse({'error': 'Rate limit exceeded. Please try again shortly.'}, status=429)
 
+    secret_active = is_secret_mode_active(request)
     media = get_object_or_404(Media, id=media_id)
-    user_log = UserLibraryLog.objects.filter(user=request.user, media=media).first()
+    user_log = UserLibraryLog.objects.filter(user=request.user, media=media, is_deleted=False).first()
+    if user_log and user_log.is_secret and not secret_active:
+        return JsonResponse({'error': 'Title is locked in Incognito Mode.'}, status=403)
 
     data = {}
     if request.content_type == 'application/json':
@@ -765,8 +1049,14 @@ def update_library_log_view(request, media_id):
         data = request.POST
 
     action = data.get('action')
-    is_reading = (media.media_type or '').strip().lower() in ('manga', 'novel', 'light novel')
-    default_status = 'plan to read' if is_reading else 'plan to watch'
+    mtype = (media.media_type or '').strip().lower()
+    is_reading = mtype in ('manga', 'novel', 'light novel')
+    if mtype == 'music':
+        default_status = 'plan to listen'
+    elif is_reading:
+        default_status = 'plan to read'
+    else:
+        default_status = 'plan to watch'
     req_status = (str(data.get('status') or '').strip().lower())
     initial_status = req_status if req_status in ALLOWED_STATUSES else default_status
 
@@ -774,24 +1064,32 @@ def update_library_log_view(request, media_id):
         if not user_log:
             try:
                 with transaction.atomic():
-                    user_log, _ = UserLibraryLog.objects.get_or_create(
+                    user_log, created = UserLibraryLog.objects.get_or_create(
                         user=request.user,
                         media=media,
-                        defaults={'status': initial_status},
+                        defaults={'status': initial_status, 'is_secret': secret_active},
                     )
             except IntegrityError:
                 user_log = UserLibraryLog.objects.get(user=request.user, media=media)
+                created = False
+            if not created and user_log.is_deleted:
+                user_log.is_deleted = False
+                user_log.is_secret = secret_active
+                user_log.status = initial_status
+                user_log.save(update_fields=['is_deleted', 'is_secret', 'status', 'updated_at'])
+            elif not created and user_log.is_secret and not secret_active:
+                return JsonResponse({'error': 'Title is locked in Incognito Mode.'}, status=403)
 
         if action == 'toggle_favorite':
             user_log.is_favorite = not user_log.is_favorite
-            user_log.save(update_fields=['is_favorite'])
+            user_log.save(update_fields=['is_favorite', 'updated_at'])
             _sync_user_log_to_favorites_folder(user_log)
 
         elif action == 'set_status':
             new_status = str(data.get('status') or '').strip().lower()
             if new_status in ALLOWED_STATUSES:
                 user_log.status = new_status
-                user_log.save(update_fields=['status'])
+                user_log.save(update_fields=['status', 'updated_at'])
 
         elif action == 'set_rate':
             rate_val = data.get('personal_rate')
@@ -801,24 +1099,26 @@ def update_library_log_view(request, media_id):
                 clamped_rate = clamp_int(rate_val, 1, 5)
                 if clamped_rate is not None:
                     user_log.personal_rate = clamped_rate
-            user_log.save(update_fields=['personal_rate'])
+            user_log.save(update_fields=['personal_rate', 'updated_at'])
 
         elif action == 'increment_rewatch':
             UserLibraryLog.objects.filter(pk=user_log.pk).update(
-                rewatch_count=Least(MAX_REWATCH_COUNT, F('rewatch_count') + 1)
+                rewatch_count=Least(MAX_REWATCH_COUNT, F('rewatch_count') + 1),
+                updated_at=timezone.now(),
             )
-            user_log.refresh_from_db(fields=['rewatch_count'])
+            user_log.refresh_from_db(fields=['rewatch_count', 'updated_at'])
 
         elif action == 'decrement_rewatch':
             UserLibraryLog.objects.filter(pk=user_log.pk).update(
-                rewatch_count=Greatest(0, F('rewatch_count') - 1)
+                rewatch_count=Greatest(0, F('rewatch_count') - 1),
+                updated_at=timezone.now(),
             )
-            user_log.refresh_from_db(fields=['rewatch_count'])
+            user_log.refresh_from_db(fields=['rewatch_count', 'updated_at'])
 
         elif action == 'save_note':
             raw_note = data.get('media_note', '')
             user_log.media_note = (raw_note if isinstance(raw_note, str) else str(raw_note or '')).strip()[:MAX_NOTE_LENGTH]
-            user_log.save(update_fields=['media_note'])
+            user_log.save(update_fields=['media_note', 'updated_at'])
 
         elif action == 'save_all' or not action:
             if 'status' in data and data.get('status'):
@@ -861,7 +1161,8 @@ def update_library_log_view(request, media_id):
 
 @login_required
 def folder_list_view(request):
-    get_or_create_favorites_folder(request.user)
+    secret_active = is_secret_mode_active(request)
+    get_or_create_favorites_folder(request.user, is_secret=secret_active)
 
     if request.method == 'POST':
         limited, _ = is_rate_limited(request, 'folder_create', limit=20, window_seconds=60)
@@ -869,12 +1170,17 @@ def folder_list_view(request):
             messages.error(request, 'Too many folder creation requests. Please wait a moment.')
             return redirect('library:folder_list')
 
-        if LibraryFolder.objects.filter(user=request.user).count() >= MAX_CUSTOM_FOLDERS:
+        if LibraryFolder.objects.filter(user=request.user, is_deleted=False, is_secret=secret_active).count() >= MAX_CUSTOM_FOLDERS:
             messages.error(request, f'You have reached the maximum limit of {MAX_CUSTOM_FOLDERS} folders.')
             return redirect('library:folder_list')
 
         name = request.POST.get('name', '').strip()
         description = request.POST.get('description', '').strip()[:200]
+        raw_visibility = (request.POST.get('visibility') or LibraryFolder.VISIBILITY_PRIVATE).strip().lower()
+        if raw_visibility not in (LibraryFolder.VISIBILITY_PRIVATE, LibraryFolder.VISIBILITY_UNLISTED, LibraryFolder.VISIBILITY_PUBLIC):
+            raw_visibility = LibraryFolder.VISIBILITY_PRIVATE
+        if secret_active:
+            raw_visibility = LibraryFolder.VISIBILITY_PRIVATE
 
         if not name:
             messages.error(request, 'Folder name is required.')
@@ -884,7 +1190,12 @@ def folder_list_view(request):
             messages.error(request, 'Folder name cannot exceed 60 characters.')
             return redirect('library:folder_list')
 
-        if name.lower() == 'favorites' or LibraryFolder.objects.filter(user=request.user, name__iexact=name).exists():
+        if name.lower() in ('favorites', 'secret favorites') or LibraryFolder.objects.filter(
+            user=request.user,
+            is_deleted=False,
+            is_secret=secret_active,
+            name__iexact=name,
+        ).exists():
             messages.error(request, f'A folder named "{name}" already exists.')
             return redirect('library:folder_list')
 
@@ -893,41 +1204,41 @@ def folder_list_view(request):
                 user=request.user,
                 name=name,
                 description=description,
+                visibility=raw_visibility,
+                is_secret=secret_active,
             )
+            if folder.visibility != LibraryFolder.VISIBILITY_PRIVATE:
+                folder.ensure_share_token()
         except IntegrityError:
             messages.error(request, f'A folder named "{name}" already exists.')
             return redirect('library:folder_list')
         messages.success(request, f'Folder "{folder.name}" created successfully!')
         return redirect('library:folder_detail', folder_id=folder.id)
 
-    folders = (
+    fav_name = 'secret favorites' if secret_active else 'favorites'
+    folders = list(
         LibraryFolder.objects
-        .filter(user=request.user)
-        .annotate(item_count=Count('items'))
-        .prefetch_related(
-            Prefetch(
+        .filter(user=request.user, is_deleted=False, is_secret=secret_active)
+        .annotate(
+            item_count=Count(
                 'items',
-                queryset=FolderItem.objects.select_related('library_log__media').only(
-                    'id',
-                    'folder_id',
-                    'added_at',
-                    'library_log__id',
-                    'library_log__media__id',
-                    'library_log__media__media_image',
-                    'library_log__media__media_title',
-                ).order_by('-added_at'),
-                to_attr='preview_items',
+                filter=Q(
+                    items__is_deleted=False,
+                    items__library_log__is_deleted=False,
+                    items__library_log__is_secret=secret_active,
+                ),
             )
         )
         .order_by(
             Case(
-                When(name__iexact='favorites', then=Value(0)),
+                When(name__iexact=fav_name, then=Value(0)),
                 default=Value(1),
                 output_field=IntegerField(),
             ),
             '-created_at',
         )
     )
+    attach_folder_preview_items(folders, secret_active=secret_active, per_folder=4)
 
     return render(request, 'library/folder_list.html', {
         'folders': folders,
@@ -936,18 +1247,56 @@ def folder_list_view(request):
 
 @login_required
 def folder_detail_view(request, folder_id):
-    folder = get_object_or_404(LibraryFolder, id=folder_id, user=request.user)
-    is_favorites_folder = (folder.name.lower() == 'favorites')
+    secret_active = is_secret_mode_active(request)
+    folder = LibraryFolder.objects.filter(
+        id=folder_id,
+        user=request.user,
+        is_deleted=False,
+        is_secret=secret_active,
+    ).first()
+    if not folder:
+        opposite_exists = LibraryFolder.objects.filter(
+            id=folder_id,
+            user=request.user,
+            is_deleted=False,
+            is_secret=not secret_active,
+        ).exists()
+        if opposite_exists:
+            messages.info(
+                request,
+                'Switched modes — redirected to your current collections.'
+                if secret_active
+                else 'Unlock Incognito Mode to view that hidden folder.',
+            )
+            return redirect('library:folder_list')
+        folder = get_object_or_404(
+            LibraryFolder,
+            id=folder_id,
+            user=request.user,
+            is_deleted=False,
+            is_secret=secret_active,
+        )
+    is_favorites_folder = folder.name.lower() in ('favorites', 'secret favorites')
     if is_favorites_folder:
-        get_or_create_favorites_folder(request.user)
+        get_or_create_favorites_folder(request.user, is_secret=secret_active)
 
-    items = list(folder.items.select_related('library_log__media').order_by('-added_at'))
+    items = list(
+        folder.items.filter(
+            is_deleted=False,
+            library_log__is_deleted=False,
+            library_log__is_secret=secret_active,
+        )
+        .select_related('library_log__media')
+        .order_by('-added_at')
+    )
+    for fi in items:
+        fi.safe_image = sanitize_image_url(fi.library_log.media.media_image)
 
     if is_favorites_folder:
         existing_log_ids = [item.library_log_id for item in items]
-        available_logs = (
+        available_logs = list(
             UserLibraryLog.objects
-            .filter(user=request.user)
+            .filter(user=request.user, is_deleted=False, is_secret=secret_active)
             .exclude(id__in=existing_log_ids)
             .select_related('media')
             .order_by('media__media_title')
@@ -955,38 +1304,63 @@ def folder_detail_view(request, folder_id):
     else:
         other_custom_log_ids = set(
             FolderItem.objects
-            .filter(folder__user=request.user)
-            .exclude(folder__name__iexact='favorites')
+            .filter(folder__user=request.user, folder__is_secret=secret_active, is_deleted=False)
+            .exclude(folder__name__in=('Favorites', 'Secret Favorites'))
             .values_list('library_log_id', flat=True)
         )
-        available_logs = (
+        available_logs = list(
             UserLibraryLog.objects
-            .filter(user=request.user)
+            .filter(user=request.user, is_deleted=False, is_secret=secret_active)
             .exclude(id__in=other_custom_log_ids)
             .select_related('media')
             .order_by('media__media_title')
         )
+    for lg in available_logs:
+        lg.safe_image = sanitize_image_url(lg.media.media_image)
+
+    if folder.visibility in (LibraryFolder.VISIBILITY_PUBLIC, LibraryFolder.VISIBILITY_UNLISTED) and not folder.is_secret:
+        folder.ensure_share_token()
+        folder_share_url = request.build_absolute_uri(reverse('shared_folder', args=[folder.share_token]))
+        folder_qr_png_url = reverse('shared_folder_qr', args=[folder.share_token])
+    else:
+        folder_share_url = ''
+        folder_qr_png_url = ''
 
     return render(request, 'library/folder_detail.html', {
         'folder': folder,
         'items': items,
-        'available_logs': list(available_logs),
+        'available_logs': available_logs,
         'media_genres': MEDIA_GENRES,
         'media_genres_json': json.dumps(MEDIA_GENRES),
         'is_favorites_folder': is_favorites_folder,
+        'folder_share_url': folder_share_url,
+        'folder_qr_png_url': folder_qr_png_url,
     })
 
 
 @login_required
 def folder_delete_view(request, folder_id):
-    folder = get_object_or_404(LibraryFolder, id=folder_id, user=request.user)
-    if folder.name.lower() == 'favorites':
+    secret_active = is_secret_mode_active(request)
+    folder = get_object_or_404(
+        LibraryFolder,
+        id=folder_id,
+        user=request.user,
+        is_deleted=False,
+        is_secret=secret_active,
+    )
+    if folder.name.lower() in ('favorites', 'secret favorites'):
         messages.error(request, 'The Favorites collection is a default collection and cannot be deleted.')
         return redirect('library:folder_list')
 
     if request.method == 'POST':
         name = folder.name
-        folder.delete()
+        now = timezone.now()
+        folder.is_deleted = True
+        folder.save(update_fields=['is_deleted', 'updated_at'])
+        FolderItem.objects.filter(folder=folder, is_deleted=False).update(
+            is_deleted=True,
+            updated_at=now,
+        )
         messages.success(request, f'Folder "{name}" was deleted.')
         return redirect('library:folder_list')
     return redirect('library:folder_detail', folder_id=folder_id)
@@ -994,7 +1368,14 @@ def folder_delete_view(request, folder_id):
 
 @login_required
 def folder_add_items_view(request, folder_id):
-    folder = get_object_or_404(LibraryFolder, id=folder_id, user=request.user)
+    secret_active = is_secret_mode_active(request)
+    folder = get_object_or_404(
+        LibraryFolder,
+        id=folder_id,
+        user=request.user,
+        is_deleted=False,
+        is_secret=secret_active,
+    )
     if request.method == 'POST':
         is_json = (
             request.content_type == 'application/json'
@@ -1023,35 +1404,56 @@ def folder_add_items_view(request, folder_id):
 
         log_ids = _parse_positive_int_ids(raw_log_ids, limit=MAX_BATCH_IDS)
 
-        is_favorites_folder = (folder.name.lower() == 'favorites')
+        is_favorites_folder = folder.name.lower() in ('favorites', 'secret favorites')
+        now = timezone.now()
         if is_favorites_folder:
-            logs_to_add = UserLibraryLog.objects.filter(user=request.user, id__in=log_ids)
+            logs_to_add = UserLibraryLog.objects.filter(
+                user=request.user,
+                is_deleted=False,
+                is_secret=secret_active,
+                id__in=log_ids,
+            )
             added_count = 0
             for log in logs_to_add:
                 try:
                     with transaction.atomic():
-                        _, created = FolderItem.objects.get_or_create(folder=folder, library_log=log)
+                        fi, created = FolderItem.objects.get_or_create(folder=folder, library_log=log)
+                        if not created and fi.is_deleted:
+                            fi.is_deleted = False
+                            fi.added_at = now
+                            fi.save(update_fields=['is_deleted', 'added_at', 'updated_at'])
+                            created = True
                 except IntegrityError:
                     created = False
                 if created:
                     added_count += 1
                 if not log.is_favorite:
                     log.is_favorite = True
-                    log.save(update_fields=['is_favorite'])
+                    log.save(update_fields=['is_favorite', 'updated_at'])
         else:
             other_custom_log_ids = set(
                 FolderItem.objects
-                .filter(folder__user=request.user)
-                .exclude(folder__name__iexact='favorites')
+                .filter(folder__user=request.user, folder__is_secret=secret_active, is_deleted=False)
+                .exclude(folder__name__in=('Favorites', 'Secret Favorites'))
                 .values_list('library_log_id', flat=True)
             )
             valid_log_ids = [lid for lid in log_ids if lid not in other_custom_log_ids]
-            logs_to_add = UserLibraryLog.objects.filter(user=request.user, id__in=valid_log_ids)
+            logs_to_add = UserLibraryLog.objects.filter(
+                user=request.user,
+                is_deleted=False,
+                is_secret=secret_active,
+                id__in=valid_log_ids,
+            )
             added_count = 0
             for log in logs_to_add:
                 try:
                     with transaction.atomic():
-                        _, created = FolderItem.objects.get_or_create(folder=folder, library_log=log)
+                        fi, created = FolderItem.objects.get_or_create(folder=folder, library_log=log)
+                        if not created and fi.is_deleted:
+                            fi.is_deleted = False
+                            fi.added_at = now
+                            fi.save(update_fields=['is_deleted', 'added_at', 'updated_at'])
+                            created = True
                 except IntegrityError:
                     created = False
                 if created:
@@ -1072,7 +1474,14 @@ def folder_add_items_view(request, folder_id):
 
 @login_required
 def folder_remove_items_view(request, folder_id):
-    folder = get_object_or_404(LibraryFolder, id=folder_id, user=request.user)
+    secret_active = is_secret_mode_active(request)
+    folder = get_object_or_404(
+        LibraryFolder,
+        id=folder_id,
+        user=request.user,
+        is_deleted=False,
+        is_secret=secret_active,
+    )
     if request.method == 'POST':
         is_ajax = (
             request.headers.get('x-requested-with') == 'XMLHttpRequest'
@@ -1101,15 +1510,19 @@ def folder_remove_items_view(request, folder_id):
             raw_item_ids = request.POST.getlist('item_ids')
 
         item_ids = _parse_positive_int_ids(raw_item_ids, limit=MAX_BATCH_IDS)
-        items_to_delete = FolderItem.objects.filter(folder=folder, id__in=item_ids)
-        is_favorites_folder = (folder.name.lower() == 'favorites')
+        items_to_delete = FolderItem.objects.filter(folder=folder, id__in=item_ids, is_deleted=False)
+        is_favorites_folder = folder.name.lower() in ('favorites', 'secret favorites')
+        now = timezone.now()
         if is_favorites_folder:
             removed_log_ids = list(items_to_delete.values_list('library_log_id', flat=True))
-            deleted_count, _ = items_to_delete.delete()
+            deleted_count = items_to_delete.update(is_deleted=True, updated_at=now)
             if removed_log_ids:
-                UserLibraryLog.objects.filter(user=request.user, id__in=removed_log_ids).update(is_favorite=False)
+                UserLibraryLog.objects.filter(user=request.user, id__in=removed_log_ids).update(
+                    is_favorite=False,
+                    updated_at=now,
+                )
         else:
-            deleted_count, _ = items_to_delete.delete()
+            deleted_count = items_to_delete.update(is_deleted=True, updated_at=now)
 
         if is_ajax:
             return JsonResponse({'success': True, 'deleted_count': deleted_count})

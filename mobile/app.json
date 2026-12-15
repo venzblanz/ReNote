@@ -1,0 +1,73 @@
+{
+  "expo": {
+    "name": "renote",
+    "slug": "renote",
+    "version": "3.0.0",
+    "orientation": "default",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "scheme": "renote",
+    "backgroundColor": "#09090D",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.renote.app",
+      "buildNumber": "1",
+      "associatedDomains": [
+        "applinks:renote.app",
+        "applinks:www.renote.app"
+      ],
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "android": {
+      "package": "com.renote.app",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#09090D"
+      },
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "renote.app",
+              "pathPrefix": "/u/"
+            },
+            {
+              "scheme": "https",
+              "host": "renote.app",
+              "pathPrefix": "/s/folder/"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
+        }
+      ]
+    },
+    "plugins": [
+      "expo-sqlite",
+      "expo-secure-store",
+      "expo-font",
+      "expo-image",
+      "expo-sharing",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 180,
+          "resizeMode": "contain",
+          "backgroundColor": "#09090D"
+        }
+      ]
+    ],
+    "extra": {
+      "defaultApiBaseUrl": "https://renote-efzp.onrender.com"
+    }
+  }
+}

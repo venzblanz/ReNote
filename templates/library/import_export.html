@@ -1,0 +1,415 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>Bring Your History &amp; Export — renote</title>
+  {% include 'shared/seo_meta.html' with meta_title="Import & Export - renote" noindex=True %}
+  <link rel="icon" type="image/png" href="{% static 'images/renote_lotus_tab.png' %}?v=3">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:ital,wght@0,300..800;1,300..800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'css/shared/base.css' %}?v=3.0.25">
+  <link rel="stylesheet" href="{% static 'css/library/import_export.css' %}?v=3.0.25">
+</head>
+<body class="library-page">
+
+{% include 'shared/dash_header.html' with active_nav='library' %}
+
+<main class="ie-shell"
+      id="ieShell"
+      data-initial-service="{{ initial_service }}"
+      data-import-endpoint="{% url 'library:import_start' %}"
+      data-mal-oauth-ready="{% if mal_oauth_configured %}1{% else %}0{% endif %}"
+      data-mal-oauth-anime="{% url 'library:mal_oauth_connect' %}?media_type=anime"
+      data-mal-oauth-manga="{% url 'library:mal_oauth_connect' %}?media_type=manga"
+      data-anilist-oauth-ready="{% if anilist_oauth_configured %}1{% else %}0{% endif %}"
+      data-anilist-oauth-anime="{% url 'library:anilist_oauth_connect' %}?media_type=anime"
+      data-anilist-oauth-manga="{% url 'library:anilist_oauth_connect' %}?media_type=manga">
+
+  <header class="ie-header">
+    <div>
+      <span class="ie-eyebrow">LIBRARY PORTABILITY</span>
+      <h1 class="ie-title">Bring your history</h1>
+      <p class="ie-subtitle">
+        Already track your movies, anime, books, or music somewhere else? Bring your whole list in at once, or export your
+        {% if secret_mode_active %}<strong>Incognito Mode library</strong>{% else %}library ({{ active_count }} titles){% endif %}.
+      </p>
+    </div>
+    <div class="ie-header-actions">
+      <a href="{% url 'library:import_history' %}" class="ie-btn-ghost">Import History &amp; Undo</a>
+      <a href="{% url 'library:list' %}" class="ie-btn-ghost">Back to Library</a>
+    </div>
+  </header>
+
+  {% if messages %}
+    <div class="ie-messages">
+      {% for message in messages %}
+        <p class="flash-message {{ message.tags }}">{{ message }}</p>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  <section class="ie-live-card" id="ieLiveStatusCard" hidden>
+    <div class="ie-live-head">
+      <strong id="ieLiveTitle">Background Import Running…</strong>
+      <div class="ie-live-actions">
+        <a href="{% url 'library:import_history' %}" id="ieLiveDetailsLink" class="ie-btn-ghost">Inspect Job</a>
+        <button type="button" class="ie-btn-ghost" id="ieCancelJobBtn" hidden>Cancel</button>
+      </div>
+    </div>
+    <p class="ie-live-sub" id="ieLiveSub">Matching titles in the background while you keep browsing…</p>
+    <div class="renote-import-track"><div class="renote-import-fill" id="ieLiveFill"></div></div>
+    <div class="ie-live-stats" id="ieLiveStats"></div>
+    <div class="ie-skipped-box" id="ieSkippedBox" hidden>
+      <strong>Skipped (already in library):</strong>
+      <ul id="ieSkippedList"></ul>
+    </div>
+    <div class="ie-unresolved-box" id="ieUnresolvedBox" hidden>
+      <strong>Unresolved titles:</strong>
+      <ul id="ieUnresolvedList"></ul>
+    </div>
+  </section>
+
+  <!-- 1. Atrium-Style Service Picker -->
+  <section class="ie-section">
+    <div class="ie-section-head">
+      <h2>Choose a service to import from</h2>
+      <p>Click any platform below to import your existing lists, scores, and dates.</p>
+    </div>
+    <div class="ie-service-grid" id="ieServiceGrid">
+      <button type="button" class="ie-service-card" data-service="letterboxd">
+        <span class="ie-svc-icon svc-letterboxd" aria-hidden="true">LB</span>
+        <span class="ie-svc-text">
+          <strong>Letterboxd</strong>
+          <span>Films watched, ratings &amp; dates</span>
+        </span>
+        <span class="ie-svc-arrow" aria-hidden="true">›</span>
+      </button>
+
+      <button type="button" class="ie-service-card" data-service="tvtime">
+        <span class="ie-svc-icon svc-tvtime" aria-hidden="true">T</span>
+        <span class="ie-svc-text">
+          <strong>TV Time</strong>
+          <span>Shows, watched episodes &amp; movies</span>
+        </span>
+        <span class="ie-svc-arrow" aria-hidden="true">›</span>
+      </button>
+
+      <button type="button" class="ie-service-card" data-service="trakt">
+        <span class="ie-svc-icon svc-trakt" aria-hidden="true">TR</span>
+        <span class="ie-svc-text">
+          <strong>Trakt</strong>
+          <span>Movies, shows, watched episodes &amp; ratings</span>
+        </span>
+        <span class="ie-svc-arrow" aria-hidden="true">›</span>
+      </button>
+
+      <button type="button" class="ie-service-card" data-service="simkl">
+        <span class="ie-svc-icon svc-simkl" aria-hidden="true">S</span>
+        <span class="ie-svc-text">
+          <strong>Simkl</strong>
+          <span>Movies, shows, anime &amp; watched episodes</span>
+        </span>
+        <span class="ie-svc-arrow" aria-hidden="true">›</span>
+      </button>
+
+      <button type="button" class="ie-service-card" data-service="netflix">
+        <span class="ie-svc-icon svc-netflix" aria-hidden="true">N</span>
+        <span class="ie-svc-text">
+          <strong>Netflix</strong>
+          <span>Films and shows you watched</span>
+        </span>
+        <span class="ie-svc-arrow" aria-hidden="true">›</span>
+      </button>
+
+      <button type="button" class="ie-service-card" data-service="imdb">
+        <span class="ie-svc-icon svc-imdb" aria-hidden="true">IMDb</span>
+        <span class="ie-svc-text">
+          <strong>IMDb</strong>
+          <span>Ratings, watchlist &amp; lists</span>
+        </span>
+        <span class="ie-svc-arrow" aria-hidden="true">›</span>
+      </button>
+
+      <button type="button" class="ie-service-card" data-service="goodreads">
+        <span class="ie-svc-icon svc-goodreads" aria-hidden="true">g</span>
+        <span class="ie-svc-text">
+          <strong>Goodreads</strong>
+          <span>Books, light novels, ratings &amp; shelves</span>
+        </span>
+        <span class="ie-svc-arrow" aria-hidden="true">›</span>
+      </button>
+
+      <button type="button" class="ie-service-card" data-service="storygraph">
+        <span class="ie-svc-icon svc-storygraph" aria-hidden="true">SG</span>
+        <span class="ie-svc-text">
+          <strong>StoryGraph</strong>
+          <span>Books, star ratings &amp; read dates</span>
+        </span>
+        <span class="ie-svc-arrow" aria-hidden="true">›</span>
+      </button>
+
+      <button type="button" class="ie-service-card" data-service="hardcover">
+        <span class="ie-svc-icon svc-hardcover" aria-hidden="true">HC</span>
+        <span class="ie-svc-text">
+          <strong>Hardcover</strong>
+          <span>Books, ratings, statuses &amp; read dates</span>
+        </span>
+        <span class="ie-svc-arrow" aria-hidden="true">›</span>
+      </button>
+
+      <button type="button" class="ie-service-card" data-service="anilist">
+        <span class="ie-svc-icon svc-anilist" aria-hidden="true">AL</span>
+        <span class="ie-svc-text">
+          <strong>AniList</strong>
+          <span>Anime &amp; manga lists, scores &amp; progress</span>
+        </span>
+        <span class="ie-svc-arrow" aria-hidden="true">›</span>
+      </button>
+
+      <button type="button" class="ie-service-card" data-service="mal_xml">
+        <span class="ie-svc-icon svc-mal" aria-hidden="true">MAL</span>
+        <span class="ie-svc-text">
+          <strong>MyAnimeList</strong>
+          <span>Anime &amp; manga lists, scores &amp; .xml.gz export</span>
+        </span>
+        <span class="ie-svc-arrow" aria-hidden="true">›</span>
+      </button>
+
+      <button type="button" class="ie-service-card" data-service="spotify_csv">
+        <span class="ie-svc-icon svc-music" aria-hidden="true">♫</span>
+        <span class="ie-svc-text">
+          <strong>Spotify / YouTube Music</strong>
+          <span>Playlists &amp; tracks via Exportify / Soundiiz CSV</span>
+        </span>
+        <span class="ie-svc-arrow" aria-hidden="true">›</span>
+      </button>
+
+      <button type="button" class="ie-service-card" data-service="markdown">
+        <span class="ie-svc-icon svc-md" aria-hidden="true">MD</span>
+        <span class="ie-svc-text">
+          <strong>Markdown (.MD)</strong>
+          <span>Import Obsidian, Notion, GitHub, or ReNote .md lists &amp; tables</span>
+        </span>
+        <span class="ie-svc-arrow" aria-hidden="true">›</span>
+      </button>
+
+      <button type="button" class="ie-service-card" data-service="notes">
+        <span class="ie-svc-icon svc-notes" aria-hidden="true">Aa</span>
+        <span class="ie-svc-text">
+          <strong>Personal Notes / .TXT / .CSV / .MD</strong>
+          <span>Paste your own written lists or upload .txt, .md, or .csv</span>
+        </span>
+        <span class="ie-svc-arrow" aria-hidden="true">›</span>
+      </button>
+    </div>
+  </section>
+
+  <!-- 2. Export Section (Open Canvas — No Outer Card Wrapper) -->
+  <section class="ie-section ie-section-divided">
+    <div class="ie-card-head">
+      <div>
+        <h2>Export your library</h2>
+        <p class="ie-card-desc">
+          Download a portable backup of your {% if secret_mode_active %}Incognito Mode{% else %}Normal Library{% endif %} in universal or platform-specific formats.
+        </p>
+      </div>
+      <div class="ie-export-filter-wrap">
+        <label for="ieExportTypeFilter">Filter:</label>
+        <select id="ieExportTypeFilter" aria-label="Filter export by media type">
+          <option value="">All Media Types</option>
+          <option value="anime">Anime Only</option>
+          <option value="manga">Manga Only</option>
+          <option value="movie">Movies Only</option>
+          <option value="novel">Light Novels Only</option>
+          <option value="music">Music Only</option>
+        </select>
+      </div>
+    </div>
+    <div class="ie-export-grid">
+      <a href="{% url 'library:export' %}?fmt=csv" data-base-export="{% url 'library:export' %}?fmt=csv" class="ie-export-tile js-filtered-export">
+        <strong>Spreadsheet (.CSV)</strong>
+        <span>Universal table for Excel, Sheets, or re-importing</span>
+      </a>
+      <a href="{% url 'library:export' %}?fmt=txt" data-base-export="{% url 'library:export' %}?fmt=txt" class="ie-export-tile js-filtered-export">
+        <strong>Plain Notes (.TXT)</strong>
+        <span>Readable list with ratings &amp; statuses</span>
+      </a>
+      <a href="{% url 'library:export' %}?fmt=md" data-base-export="{% url 'library:export' %}?fmt=md" class="ie-export-tile js-filtered-export">
+        <strong>Markdown (.MD)</strong>
+        <span>Clean tables grouped by media type for Obsidian, Notion &amp; GitHub</span>
+      </a>
+      <a href="{% url 'library:export' %}?fmt=json" data-base-export="{% url 'library:export' %}?fmt=json" class="ie-export-tile js-filtered-export">
+        <strong>Full Archive (.JSON)</strong>
+        <span>Complete structured backup with genres &amp; notes</span>
+      </a>
+      <a href="{% url 'library:export' %}?fmt=xml" class="ie-export-tile">
+        <strong>MyAnimeList (.XML)</strong>
+        <span>MAL / AniList compatible anime &amp; manga export</span>
+      </a>
+      <a href="{% url 'library:export' %}?fmt=letterboxd_csv" class="ie-export-tile">
+        <strong>Movies — Letterboxd (.CSV)</strong>
+        <span>Movie titles, release years, ratings &amp; watch dates</span>
+      </a>
+      <a href="{% url 'library:export' %}?fmt=goodreads_csv" class="ie-export-tile">
+        <strong>Light Novels — Goodreads (.CSV)</strong>
+        <span>Novel shelves compatible with Goodreads &amp; StoryGraph</span>
+      </a>
+      <a href="{% url 'library:export' %}?fmt=music_csv" class="ie-export-tile">
+        <strong>Music — Spotify / YT Music (.CSV)</strong>
+        <span>Track &amp; artist CSV for Soundiiz or TuneMyMusic</span>
+      </a>
+    </div>
+  </section>
+
+  <!-- 3. Recent Import Jobs Preview (Open Canvas — No Outer Card Wrapper) -->
+  <section class="ie-section ie-section-divided">
+    <div class="ie-card-head">
+      <div>
+        <h2>Recent import jobs</h2>
+        <p class="ie-card-desc">Review processed, skipped, and unresolved titles from previous imports or undo an import cleanly.</p>
+      </div>
+      <a href="{% url 'library:import_history' %}" class="ie-btn-ghost">View All History →</a>
+    </div>
+    <div class="ie-history-list" id="ieRecentJobsList" {% if not recent_jobs %}hidden{% endif %}>
+      {% for job in recent_jobs %}
+        <article class="ie-history-item" data-job-id="{{ job.id }}">
+          <div class="ie-history-main">
+            <div class="ie-history-title-row">
+              <strong>{{ job.source_label }}</strong>
+              {% if job.folder_name %}
+                {% if job.folder_url %}
+                  <a href="{{ job.folder_url }}" class="ie-folder-chip" title="Open folder: {{ job.folder_name }}">{{ job.folder_name }}</a>
+                {% else %}
+                  <span class="ie-folder-chip">{{ job.folder_name }}</span>
+                {% endif %}
+              {% endif %}
+              <span class="ie-status-text ie-status-{{ job.status }}" data-role="status">{{ job.status|title }}</span>
+            </div>
+            <p class="ie-history-subline">
+              <span>{{ job.media_type|title }}</span>
+              <span>·</span>
+              <span>{{ job.created_at|date:"M d, Y · H:i" }}</span>
+            </p>
+          </div>
+          <div class="ie-history-metrics" data-role="meta">
+            <div class="ie-metric-pair">
+              <span class="ie-metric-val {% if job.added_items %}is-added{% else %}is-muted{% endif %}">+{{ job.added_items }}</span>
+              <span class="ie-metric-lbl">Added</span>
+            </div>
+            <div class="ie-metric-pair">
+              <span class="ie-metric-val {% if not job.skipped_items %}is-muted{% endif %}">{{ job.skipped_items }}</span>
+              <span class="ie-metric-lbl">Skipped</span>
+            </div>
+            <div class="ie-metric-pair">
+              <span class="ie-metric-val {% if job.failed_items %}is-warn{% else %}is-muted{% endif %}">{{ job.failed_items }}</span>
+              <span class="ie-metric-lbl">Unresolved</span>
+            </div>
+          </div>
+          <div class="ie-history-actions">
+            <a href="{% url 'library:import_history_detail' job.id %}" class="ie-btn-ghost">Inspect</a>
+            {% if job.can_cancel %}
+              <form method="post" action="{% url 'library:import_job_cancel' job.id %}" onsubmit="return confirm('Cancel this running import?');">
+                {% csrf_token %}
+                <input type="hidden" name="redirect_back" value="import_export">
+                <button type="submit" class="btn-undo-sm">Cancel</button>
+              </form>
+            {% endif %}
+            {% if job.can_undo %}
+              <form method="post" action="{% url 'library:import_job_undo' job.id %}" onsubmit="return confirm('Undo this import? Only newly added titles from this job will be removed.');">
+                {% csrf_token %}
+                <button type="submit" class="btn-undo-sm">Undo</button>
+              </form>
+            {% endif %}
+          </div>
+        </article>
+      {% endfor %}
+    </div>
+    <p class="ie-card-desc" id="ieRecentJobsEmpty" style="margin-bottom:0;" {% if recent_jobs %}hidden{% endif %}>No imports yet. Completed imports will appear here with per-title details and 1-click undo.</p>
+  </section>
+</main>
+
+<!-- Atrium-Style Step 1 Service Import Modal -->
+<div class="ie-modal-backdrop" id="serviceImportModal" hidden>
+  <div class="ie-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="svcModalTitle">
+    <div class="ie-modal-head">
+      <div>
+        <span class="ie-eyebrow">STEP 1 — ADD YOUR DATA</span>
+        <div class="ie-modal-svc-row">
+          <span class="ie-svc-icon" id="svcModalIcon" aria-hidden="true">AL</span>
+          <div>
+            <h2 id="svcModalTitle">Import Library</h2>
+            <p id="svcModalSubtitle">Bring your titles into ReNote</p>
+          </div>
+        </div>
+      </div>
+      <button type="button" class="ie-modal-close" id="svcModalCloseBtn" aria-label="Close">×</button>
+    </div>
+
+    <!-- Direct OAuth block (always shown for MyAnimeList & AniList just like Atrium) -->
+    <div class="ie-modal-oauth-box" id="svcOAuthBox" hidden>
+      <strong id="svcOAuthHeading">Sign in directly to sync your list</strong>
+      <p id="svcOAuthDesc">ReNote only reads your lists with their status, score, and dates — it never changes your external account.</p>
+      <div class="ie-oauth-row">
+        <a href="#" class="ie-btn-primary" id="svcOAuthAnimeBtn">Sign in — Anime List</a>
+        <a href="#" class="ie-btn-ghost" id="svcOAuthMangaBtn">Sign in — Manga List</a>
+      </div>
+      <p class="ie-oauth-inline-note" id="svcOAuthInlineNote" hidden></p>
+      <div class="ie-subdivider"><span id="svcOAuthOrText">or import from export file</span></div>
+    </div>
+
+    <!-- How it works instructions -->
+    <div class="ie-howto-box" id="svcHowtoBox">
+      <span class="ie-howto-label">HOW IT WORKS</span>
+      <p id="svcHowtoText"></p>
+    </div>
+
+    <!-- Unified Import Form -->
+    <form id="svcImportForm" data-endpoint="{% url 'library:import_start' %}" enctype="multipart/form-data">
+      {% csrf_token %}
+      <input type="hidden" name="source" id="svcSourceInput" value="notes">
+
+      <div class="ie-field" id="svcUsernameWrap" hidden>
+        <label for="svcUsernameInput">AniList Username</label>
+        <input type="text" id="svcUsernameInput" name="external_username" placeholder="Enter your public AniList username…" maxlength="60">
+      </div>
+
+      <div class="ie-field" id="svcMediaTypeWrap">
+        <label for="svcMediaTypeSelect">Default Media Type</label>
+        <select id="svcMediaTypeSelect" name="media_type">
+          <option value="anime">Anime</option>
+          <option value="manga">Manga</option>
+          <option value="movie">Movies</option>
+          <option value="novel">Light Novels / Books</option>
+          <option value="music">Music</option>
+        </select>
+      </div>
+
+      <div class="ie-field" id="svcNotesWrap" hidden>
+        <label for="svcNotesTextarea">Paste Your List (one title per line)</label>
+        <textarea id="svcNotesTextarea" name="notes_text" rows="5" placeholder="- Frieren: Beyond Journey's End&#10;- Vinland Saga (completed)&#10;- Bocchi the Rock! [watching]"></textarea>
+      </div>
+
+      <div class="ie-field" id="svcFileWrap" hidden>
+        <label for="svcFileInput" id="svcFileLabel">Upload Export File (max 2 MB)</label>
+        <input type="file" id="svcFileInput" name="import_file" accept=".csv,.txt,.md,.markdown,.xml,.xml.gz,.gz,.zip,.json">
+      </div>
+
+      <p class="ie-feedback" id="svcFeedback" role="status"></p>
+
+      <div class="ie-modal-footer">
+        <button type="button" class="ie-btn-ghost" id="svcCancelBtn">Cancel</button>
+        <button type="submit" class="ie-btn-primary" id="svcSubmitBtn">Start Import →</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script src="{% static 'js/library/import_export.js' %}?v=3.0.25"></script>
+{% include 'shared/mobile_nav.html' with active_nav='library' %}
+
+</body>
+</html>

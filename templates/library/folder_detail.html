@@ -11,9 +11,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:ital,wght@0,300..800;1,300..800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="{% static 'css/shared/base.css' %}">
-  <link rel="stylesheet" href="{% static 'css/library/library.css' %}">
-  <link rel="stylesheet" href="{% static 'css/library/folders.css' %}">
+  <link rel="stylesheet" href="{% static 'css/shared/base.css' %}?v=3.0.25">
+  <link rel="stylesheet" href="{% static 'css/library/library.css' %}?v=3.0.25">
+  <link rel="stylesheet" href="{% static 'css/library/folders.css' %}?v=3.0.25">
 </head>
 <body class="folder-detail-page-wrapper">
 
@@ -24,6 +24,7 @@
       data-folder-id="{{ folder.id }}"
       data-remove-url="{% url 'library:folder_remove_items' folder.id %}"
       data-add-url="{% url 'library:folder_add_items' folder.id %}"
+      data-import-url="{% url 'library:folder_import_start' folder.id %}"
       data-csrf="{{ csrf_token }}">
 
   <div class="folders-top-nav">
@@ -38,20 +39,43 @@
       <span class="bc-sep">/</span>
       <a href="{% url 'library:folder_list' %}">Folders</a>
       <span class="bc-sep">/</span>
-      <span>{{ folder.name }}</span>
+      <span id="folderBreadcrumbName">{{ folder.name }}</span>
     </div>
   </div>
 
   <!-- Normal Clean Header matching Library -->
   <header class="watchlist-header folder-watchlist-header">
     <div class="watchlist-header-text">
-      <h1 class="watchlist-title">{% if is_favorites_folder %}★ {% endif %}{{ folder.name }}</h1>
-      <p class="watchlist-subtitle">{% if folder.description %}{{ folder.description }}{% else %}Track and manage this collection · <span id="folderItemsCountBadge">{{ items|length }} title{{ items|length|pluralize }}</span>{% endif %}</p>
+      <h1 class="watchlist-title"><span id="folderHeadingName">{{ folder.name }}</span></h1>
+      <div class="folder-detail-vis-row">
+        <span class="visibility-badge visibility-{{ folder.visibility|default:'private' }}" id="folderVisibilityBadge">
+          <span class="vis-dot"></span>{{ folder.visibility|default:'private'|title }}
+        </span>
+        <div class="folder-quick-share-bar" id="folderQuickShareBar" {% if not folder_share_url %}hidden{% endif %}>
+          <button type="button" class="quick-share-chip" id="quickCopyFolderLinkBtn" data-url="{{ folder_share_url }}">Copy Link</button>
+          <a href="{{ folder_share_url|default:'#' }}" target="_blank" rel="noopener" class="quick-share-chip" id="quickOpenGuestLink">Open Guest View</a>
+          <a href="{{ folder_qr_png_url|default:'#' }}?download=1" class="quick-share-chip" id="quickDownloadQrLink" download="renote-folder-{{ folder.id }}-qr.png">QR Card</a>
+        </div>
+      </div>
+      <p class="watchlist-subtitle" id="folderHeadingDesc">{% if folder.description %}{{ folder.description }}{% else %}Track and manage this collection · <span id="folderItemsCountBadge">{{ items|length }} title{{ items|length|pluralize }}</span>{% endif %}</p>
     </div>
     <div class="watchlist-header-actions folder-header-actions">
       <button type="button" class="btn-auth btn-action-add-titles" id="btnOpenAddTitlesModal" title="Add titles from library">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="margin-right: 4px;"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
         <span>Add Titles</span>
+      </button>
+
+      <button type="button" class="btn-secondary" id="btnOpenFolderImportModal" title="Import titles from text or file into this folder">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right: 4px;" aria-hidden="true">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="17 8 12 3 7 8"/>
+          <line x1="12" y1="3" x2="12" y2="15"/>
+        </svg>
+        <span>Import List</span>
+      </button>
+
+      <button type="button" class="btn-secondary" id="btnOpenFolderSettingsModal" title="Rename, visibility &amp; sharing">
+        <span>Rename / Share</span>
       </button>
 
       {% if items %}
@@ -66,7 +90,8 @@
 
       {% if not is_favorites_folder %}
       <button type="button" class="btn-icon-danger" id="btnOpenDeleteFolderModal" title="Delete collection" aria-label="Delete collection">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+        <span class="btn-delete-mobile-label">Delete</span>
       </button>
       {% endif %}
     </div>
@@ -109,6 +134,20 @@
         <button type="button" class="watchlist-status-btn" data-status="planned">Planned</button>
       </div>
       <div class="watchlist-sort-wrapper">
+        <div class="list-view-switcher" id="listViewSwitcher" role="group" aria-label="Display style">
+          <button type="button" class="view-mode-btn active" data-view-mode="grid" title="Poster grid" aria-label="Poster grid">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+          </button>
+          <button type="button" class="view-mode-btn" data-view-mode="list-detailed" title="List with image" aria-label="List with image">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="6" height="7" rx="1"/><line x1="12" y1="6" x2="21" y2="6"/><line x1="12" y1="10" x2="18" y2="10"/><rect x="3" y="13" width="6" height="7" rx="1"/><line x1="12" y1="15" x2="21" y2="15"/><line x1="12" y1="19" x2="18" y2="19"/></svg>
+          </button>
+          <button type="button" class="view-mode-btn" data-view-mode="list-compact" title="Compact list with thumbnail" aria-label="Compact list with thumbnail">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="4" height="4" rx="1"/><line x1="10" y1="6" x2="21" y2="6"/><rect x="3" y="10" width="4" height="4" rx="1"/><line x1="10" y1="12" x2="21" y2="12"/><rect x="3" y="16" width="4" height="4" rx="1"/><line x1="10" y1="18" x2="21" y2="18"/></svg>
+          </button>
+          <button type="button" class="view-mode-btn" data-view-mode="list-text" title="Title-only list" aria-label="Title-only list">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
+        </div>
         <select id="watchlistSortSelect" class="watchlist-sort-select" aria-label="Sort collection">
           <option value="last_added">Recently Added</option>
           <option value="rating_desc">Rating (High-Low)</option>
@@ -156,6 +195,7 @@
               <option value="manga">Manga</option>
               <option value="movie">Movie</option>
               <option value="novel">Novel</option>
+              <option value="music">Music</option>
             </select>
           </div>
           <div class="watchlist-filter-item">
@@ -216,6 +256,7 @@
              data-genres="{% if item.library_log.media.genre %}{% for g in item.library_log.media.genre %}{{ g|lower }},{% endfor %}{% endif %}"
              data-rate="{{ item.library_log.personal_rate|default:0 }}"
              data-date="{{ item.added_at|date:'U'|default:0 }}"
+             data-log-added="{{ item.library_log.date_added|date:'U'|default:0 }}"
              data-year="{% if item.library_log.media.media_release_date %}{{ item.library_log.media.media_release_date|date:'Y' }}{% endif %}">
 
           <div class="card-select-overlay" aria-hidden="true">
@@ -227,8 +268,8 @@
           </div>
 
           <a href="{% url 'library:detail' item.library_log.media.id %}?back={{ request.path }}" class="cover card-cover-link" title="View details for {{ item.library_log.media.media_title }}">
-            {% if item.library_log.media.media_image %}
-              <img src="{{ item.library_log.media.media_image }}" alt="{{ item.library_log.media.media_title }}" loading="lazy" decoding="async" width="180" height="270" onerror="this.onerror=null; this.src='{% static 'images/hero_character_purple.jpg' %}';">
+            {% if item.safe_image %}
+              <img src="{{ item.safe_image }}" alt="{{ item.library_log.media.media_title }}" loading="lazy" decoding="async" width="180" height="270" onerror="this.onerror=null; this.src='{% static 'images/hero_character_purple.jpg' %}';">
             {% else %}
               <div class="cover-placeholder">{{ item.library_log.media.media_title }}</div>
             {% endif %}
@@ -247,7 +288,7 @@
                 <span class="stars unrated">Unrated</span>
               {% endif %}
               {% if item.library_log.rewatch_count %}
-                <span class="rewatch">{{ item.library_log.rewatch_count }} rewatch{{ item.library_log.rewatch_count|pluralize }}</span>
+                <span class="rewatch">{{ item.library_log.rewatch_count }} rewatch{{ item.library_log.rewatch_count|pluralize:"es" }}</span>
               {% else %}
                 <span class="rewatch-zero">0 rewatches</span>
               {% endif %}
@@ -329,8 +370,8 @@
                 <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
               </span>
               <div class="available-thumb">
-                {% if log.media.media_image %}
-                  <img data-src="{{ log.media.media_image }}" alt="{{ log.media.media_title }}" loading="lazy" decoding="async" width="44" height="62" onerror="this.onerror=null; this.src='{% static 'images/hero_character_purple.jpg' %}';">
+                {% if log.safe_image %}
+                  <img data-src="{{ log.safe_image }}" alt="{{ log.media.media_title }}" loading="lazy" decoding="async" width="44" height="62" onerror="this.onerror=null; this.src='{% static 'images/hero_character_purple.jpg' %}';">
                 {% else %}
                   <div class="preview-placeholder">★</div>
                 {% endif %}
@@ -362,6 +403,113 @@
           <button type="button" class="btn-secondary" id="btnCancelAddTitlesEmpty">Close</button>
         </div>
       {% endif %}
+    </form>
+  </div>
+</div>
+
+<div class="custom-modal-backdrop" id="folderSettingsModal" role="dialog" aria-modal="true" aria-labelledby="folderSettingsModalTitle" data-update-url="{% url 'library:folder_update' folder.id %}" hidden>
+  <div class="custom-modal-dialog">
+    <div class="sheet-drag-handle" aria-hidden="true"></div>
+    <div class="custom-modal-header">
+      <div class="modal-title-wrap">
+        <h2 id="folderSettingsModalTitle" class="custom-modal-title">Folder Settings &amp; Share</h2>
+      </div>
+      <button type="button" class="modal-close-btn" id="btnCloseFolderSettingsModal" aria-label="Close modal">✕</button>
+    </div>
+    <form id="folderSettingsForm" class="modal-folder-form">
+      {% csrf_token %}
+      <div class="modal-form-group">
+        <label for="editFolderNameInput" class="modal-label">Folder Name</label>
+        <input type="text" id="editFolderNameInput" name="name" class="modal-input" maxlength="60" value="{{ folder.name }}" {% if is_favorites_folder %}readonly{% endif %} required>
+        {% if is_favorites_folder %}
+          <small class="char-hint">The Favorites folder name is reserved.</small>
+        {% endif %}
+      </div>
+      <div class="modal-form-group">
+        <label for="editFolderDescInput" class="modal-label">Description</label>
+        <textarea id="editFolderDescInput" name="description" class="modal-textarea" maxlength="200" rows="2">{{ folder.description }}</textarea>
+      </div>
+      <div class="modal-form-group">
+        <label class="modal-label">Visibility</label>
+        <input type="hidden" id="editFolderVisibilitySelect" name="visibility" value="{{ folder.visibility|default:'private' }}">
+        <div class="visibility-option-grid {% if folder.is_secret %}is-disabled{% endif %}" data-target-input="editFolderVisibilitySelect" role="radiogroup" aria-label="Folder visibility">
+          <button type="button" class="visibility-option-card {% if folder.visibility == 'private' or not folder.visibility %}is-selected{% endif %}" data-vis="private" role="radio" aria-checked="{% if folder.visibility == 'private' or not folder.visibility %}true{% else %}false{% endif %}" {% if folder.is_secret %}disabled{% endif %}>
+            <span class="vis-card-title">Private</span>
+            <span class="vis-card-sub">Only visible to you</span>
+          </button>
+          <button type="button" class="visibility-option-card {% if folder.visibility == 'unlisted' %}is-selected{% endif %}" data-vis="unlisted" role="radio" aria-checked="{% if folder.visibility == 'unlisted' %}true{% else %}false{% endif %}" {% if folder.is_secret %}disabled{% endif %}>
+            <span class="vis-card-title">Unlisted</span>
+            <span class="vis-card-sub">Anyone with share link / QR</span>
+          </button>
+          <button type="button" class="visibility-option-card {% if folder.visibility == 'public' %}is-selected{% endif %}" data-vis="public" role="radio" aria-checked="{% if folder.visibility == 'public' %}true{% else %}false{% endif %}" {% if folder.is_secret %}disabled{% endif %}>
+            <span class="vis-card-title">Public</span>
+            <span class="vis-card-sub">Listed on your public profile</span>
+          </button>
+        </div>
+        {% if folder.is_secret %}
+          <small class="char-hint">Incognito Mode folders are permanently locked to Private.</small>
+        {% endif %}
+      </div>
+      <div class="modal-form-group" id="folderShareLinkBox" {% if not folder_share_url %}hidden{% endif %}>
+        <label for="folderShareUrlInput" class="modal-label">Guest Share Link</label>
+        <div class="folder-share-link-row">
+          <input type="text" readonly id="folderShareUrlInput" class="modal-input" value="{{ folder_share_url }}">
+          <button type="button" class="btn-secondary" id="copyFolderShareUrlBtn">Copy</button>
+        </div>
+        <div class="folder-share-qr-row">
+          <a href="{{ folder_qr_png_url|default:'#' }}?download=1" id="downloadFolderQrLink" class="btn-secondary" download="renote-folder-{{ folder.id }}-qr.png">Download Folder QR</a>
+          <a href="{{ folder_share_url|default:'#' }}" target="_blank" rel="noopener" id="openFolderGuestPreviewLink" class="btn-secondary">Preview Guest View</a>
+        </div>
+      </div>
+      <p class="folder-settings-feedback" id="folderSettingsFeedback" role="status" aria-live="polite"></p>
+      <div class="custom-modal-actions">
+        <button type="button" class="btn-secondary" id="btnCancelFolderSettings">Close</button>
+        <button type="submit" class="btn-auth" id="btnSaveFolderSettings">Save Changes</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Import List Into Folder Modal -->
+<div class="custom-modal-backdrop" id="importFolderListModal" role="dialog" aria-modal="true" aria-labelledby="importFolderListTitle" hidden>
+  <div class="custom-modal-dialog">
+    <div class="sheet-drag-handle" aria-hidden="true"></div>
+    <div class="custom-modal-header">
+      <div class="modal-title-wrap">
+        <h2 id="importFolderListTitle" class="custom-modal-title">Import List to "{{ folder.name }}"</h2>
+        <p class="custom-modal-subtitle">Checks your existing library first (no API call needed), then looks up missing titles via catalog API and adds them to both your library and this folder.</p>
+      </div>
+      <button type="button" class="modal-close-btn" id="btnCloseFolderImportModal" aria-label="Close modal">✕</button>
+    </div>
+    <form id="folderImportForm" enctype="multipart/form-data" class="modal-create-folder-form">
+      {% csrf_token %}
+      <div class="modal-form-group">
+        <label for="folderImportMediaType" class="modal-label">Default Media Type</label>
+        <select id="folderImportMediaType" name="media_type" class="modal-input">
+          <option value="anime">Anime</option>
+          <option value="manga">Manga</option>
+          <option value="movie">Movies</option>
+          <option value="novel">Light Novels / Books</option>
+          <option value="music">Music</option>
+        </select>
+      </div>
+      <div class="modal-form-group">
+        <label for="folderImportNotesText" class="modal-label">Paste Titles (one per line)</label>
+        <textarea id="folderImportNotesText" name="notes_text" class="modal-textarea" rows="5" placeholder="- Frieren: Beyond Journey's End&#10;- Vinland Saga&#10;- Bocchi the Rock!"></textarea>
+      </div>
+      <div class="modal-form-group">
+        <label for="folderImportFileInput" class="modal-label">Or Upload File (.txt, .md, .csv — max 2 MB)</label>
+        <input type="file" id="folderImportFileInput" name="import_file" class="modal-input folder-import-file-input" accept=".txt,.md,.markdown,.csv">
+      </div>
+      <label class="folder-import-check-row">
+        <input type="checkbox" id="folderImportSkipOther" name="skip_in_other_folders" value="1" checked>
+        <span>Skip titles already placed in another custom folder</span>
+      </label>
+      <p class="folder-settings-feedback" id="folderImportFeedback" role="status" aria-live="polite"></p>
+      <div class="custom-modal-actions">
+        <button type="button" class="btn-secondary" id="btnCancelFolderImport">Cancel</button>
+        <button type="submit" class="btn-auth" id="btnSubmitFolderImport">Start Folder Import</button>
+      </div>
     </form>
   </div>
 </div>
@@ -399,7 +547,7 @@
 </button>
 
 {{ media_genres|json_script:"mediaGenresData" }}
-<script src="{% static 'js/library/folders.js' %}"></script>
+<script src="{% static 'js/library/folders.js' %}?v=3.0.25"></script>
 {% include 'shared/mobile_nav.html' with active_nav='folders' %}
 
 </body>

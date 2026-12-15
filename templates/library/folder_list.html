@@ -11,9 +11,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:ital,wght@0,300..800;1,300..800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="{% static 'css/shared/base.css' %}">
-  <link rel="stylesheet" href="{% static 'css/library/library.css' %}">
-  <link rel="stylesheet" href="{% static 'css/library/folders.css' %}">
+  <link rel="stylesheet" href="{% static 'css/shared/base.css' %}?v=3.0.25">
+  <link rel="stylesheet" href="{% static 'css/library/library.css' %}?v=3.0.25">
+  <link rel="stylesheet" href="{% static 'css/library/folders.css' %}?v=3.0.25">
 </head>
 <body class="folders-page-wrapper">
 
@@ -61,14 +61,14 @@
   {% if folders %}
     <div class="folders-grid" id="foldersGrid">
       {% for folder in folders %}
-        <div class="folder-card {% if folder.name|lower == 'favorites' %}folder-card-favorites{% endif %}" data-folder-id="{{ folder.id }}">
+        <div class="folder-card {% if folder.name|lower == 'favorites' or folder.name|lower == 'secret favorites' %}folder-card-favorites{% endif %}" data-folder-id="{{ folder.id }}">
           <a href="{% url 'library:folder_detail' folder.id %}" class="folder-card-preview" title="Open {{ folder.name }}">
             {% if folder.preview_items %}
               <div class="folder-preview-collage count-{{ folder.preview_items|slice:':4'|length }}">
                 {% for item in folder.preview_items|slice:":4" %}
                   <div class="folder-preview-thumb">
-                    {% if item.library_log.media.media_image %}
-                      <img src="{{ item.library_log.media.media_image }}" alt="{{ item.library_log.media.media_title }}" loading="lazy" onerror="this.onerror=null; this.src='{% static 'images/hero_character_purple.jpg' %}';">
+                    {% if item.safe_image %}
+                      <img src="{{ item.safe_image }}" alt="{{ item.library_log.media.media_title }}" loading="lazy" onerror="this.onerror=null; this.src='{% static 'images/hero_character_purple.jpg' %}';">
                     {% else %}
                       <div class="preview-placeholder">★</div>
                     {% endif %}
@@ -76,9 +76,9 @@
                 {% endfor %}
               </div>
             {% else %}
-              <div class="folder-empty-preview {% if folder.name|lower == 'favorites' %}favorites-empty-preview{% endif %}">
+              <div class="folder-empty-preview {% if folder.name|lower == 'favorites' or folder.name|lower == 'secret favorites' %}favorites-empty-preview{% endif %}">
                 <div class="folder-empty-glyph">
-                  {% if folder.name|lower == 'favorites' %}
+                  {% if folder.name|lower == 'favorites' or folder.name|lower == 'secret favorites' %}
                     <svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor">
                       <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/>
                     </svg>
@@ -88,7 +88,7 @@
                     </svg>
                   {% endif %}
                 </div>
-                <span class="empty-folder-text">{% if folder.name|lower == 'favorites' %}No Favorites Yet{% else %}Empty Collection{% endif %}</span>
+                <span class="empty-folder-text">{% if folder.name|lower == 'favorites' or folder.name|lower == 'secret favorites' %}No Favorites Yet{% else %}Empty Collection{% endif %}</span>
               </div>
             {% endif %}
             <span class="folder-count-badge">
@@ -99,9 +99,14 @@
           <div class="folder-card-body">
             <h2 class="folder-card-title">
               <a href="{% url 'library:folder_detail' folder.id %}" class="folder-title-link">
-                {% if folder.name|lower == 'favorites' %}★ {% endif %}{{ folder.name }}
+                {{ folder.name }}
               </a>
             </h2>
+            <div class="folder-card-meta-row">
+              <span class="visibility-badge visibility-{{ folder.visibility|default:'private' }}">
+                <span class="vis-dot"></span>{{ folder.visibility|default:'private'|title }}
+              </span>
+            </div>
             {% if folder.description %}
               <p class="folder-card-desc">{{ folder.description }}</p>
             {% else %}
@@ -151,6 +156,26 @@
         <textarea id="folderDescInput" name="description" class="modal-textarea" placeholder="Add a short note about this collection..." maxlength="200" rows="3"></textarea>
         <div class="char-hint"><span id="folderDescCharCount">0</span>/200</div>
       </div>
+      {% if not secret_mode_active %}
+      <div class="modal-form-group">
+        <label class="modal-label">Visibility</label>
+        <input type="hidden" id="folderVisibilitySelect" name="visibility" value="private">
+        <div class="visibility-option-grid" data-target-input="folderVisibilitySelect" role="radiogroup" aria-label="Folder visibility">
+          <button type="button" class="visibility-option-card is-selected" data-vis="private" role="radio" aria-checked="true">
+            <span class="vis-card-title">Private</span>
+            <span class="vis-card-sub">Only visible to you</span>
+          </button>
+          <button type="button" class="visibility-option-card" data-vis="unlisted" role="radio" aria-checked="false">
+            <span class="vis-card-title">Unlisted</span>
+            <span class="vis-card-sub">Anyone with share link / QR</span>
+          </button>
+          <button type="button" class="visibility-option-card" data-vis="public" role="radio" aria-checked="false">
+            <span class="vis-card-title">Public</span>
+            <span class="vis-card-sub">Shown on your public profile</span>
+          </button>
+        </div>
+      </div>
+      {% endif %}
       <div class="custom-modal-actions">
         <button type="button" class="btn-secondary" id="btnCancelNewFolder">Cancel</button>
         <button type="submit" class="btn-auth" id="btnSubmitNewFolder">Create Folder</button>
@@ -159,7 +184,7 @@
   </div>
 </div>
 
-<script src="{% static 'js/library/folders.js' %}"></script>
+<script src="{% static 'js/library/folders.js' %}?v=3.0.25"></script>
 {% include 'shared/mobile_nav.html' with active_nav='folders' %}
 
 </body>

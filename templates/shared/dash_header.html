@@ -1,10 +1,21 @@
 {% load static %}
-<header class="dash-header" id="dashHeader">
+{% if secret_mode_active %}
+<script>document.documentElement.classList.add('secret-dimension-active');</script>
+{% endif %}
+<header class="dash-header{% if secret_mode_active %} is-secret-dimension{% endif %}" id="dashHeader">
+  {% if secret_mode_active %}
+    <div class="secret-dimension-ribbon" role="status" aria-live="polite">
+      <div class="secret-dimension-ribbon-inner">
+        <span class="secret-ribbon-label">INCOGNITO MODE</span>
+        <button type="button" class="secret-ribbon-exit" id="secretRibbonExitBtn">Exit</button>
+      </div>
+    </div>
+  {% endif %}
   <div class="dash-header-inner">
     <div class="header-left">
       <a href="{% url 'home:home' %}" class="dash-brand-block" title="renote Home">
         <div class="brand-logo-wrap">
-          <img src="{% static 'images/renote_lotus_mascot_peeking.png' %}" alt="renote" class="brand-mascot-peeking" width="66" height="56" decoding="async">
+          <img src="{% if secret_mode_active %}{% static 'images/renote_lotus_mascot_peeking_red.png' %}?v=2{% else %}{% static 'images/renote_lotus_mascot_peeking.png' %}{% endif %}" alt="renote" class="brand-mascot-peeking" width="66" height="56" decoding="async">
         </div>
         <span class="brand-name">renote</span>
       </a>
@@ -38,29 +49,55 @@
         <kbd class="header-search-kbd">Ctrl K</kbd>
       </form>
 
-      <button type="button" class="header-bell-btn" aria-label="Notifications" title="Notifications">
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
-          <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
-        </svg>
-      </button>
+      <div class="notif-menu" id="notifMenu">
+        <button type="button"
+                class="header-bell-btn"
+                id="headerBellBtn"
+                data-endpoint="{% url 'library:notifications' %}"
+                aria-haspopup="true"
+                aria-expanded="false"
+                aria-label="Notifications &amp; Activity"
+                title="Notifications &amp; Activity">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+            <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+          </svg>
+          <span class="notif-unread-dot" id="headerBellDot" hidden></span>
+        </button>
+        <div class="notif-dropdown" id="notifDropdown" role="region" aria-label="Notifications">
+          <div class="notif-dropdown-header">
+            <div class="notif-header-title-group">
+              <span class="notif-dropdown-title">Notifications</span>
+              <span class="notif-header-count" id="notifUnreadBadge" hidden>0</span>
+            </div>
+            <button type="button" class="notif-mark-read-btn" id="notifMarkReadBtn">Mark all read</button>
+          </div>
+          <div class="notif-dropdown-body" id="notifList">
+            <div class="notif-empty">Loading recent activity…</div>
+          </div>
+          <div class="notif-dropdown-footer">
+            <a href="{% url 'library:notifications_page' %}" class="notif-footer-btn">View All</a>
+            <a href="{% url 'library:import_history' %}" class="notif-footer-btn">Import History</a>
+          </div>
+        </div>
+      </div>
 
       <div class="profile-menu" id="profileMenu">
         <button type="button" class="user-profile-pill" id="profileTrigger" aria-haspopup="true" aria-expanded="false" aria-label="Account menu">
           <div class="avatar-ring-sm">
             <img src="{% static 'images/avatars/' %}{{ user_avatar|default:'202156.png' }}" alt="{{ user.username }}" class="pill-avatar" decoding="async" onerror="this.onerror=null; this.src='{% static 'images/avatars/202156.png' %}';">
           </div>
-          <span class="pill-username">{{ user.username|default:"Default" }}</span>
+          <span class="pill-username">{{ user_display_name|default:user.username|default:"Default" }}</span>
           <svg class="chevron-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m6 9 6 6 6-6"/></svg>
         </button>
         <div class="profile-dropdown" id="profileDropdown">
           <div class="profile-dropdown-header">
             <div class="avatar-ring-md">
-              <img src="{% static 'images/avatars/' %}{{ user_avatar|default:'202156.png' }}" alt="{{ user.username }}" class="avatar avatar-sm" onerror="this.onerror=null; this.src='{% static 'images/avatars/202156.png' %}';">
+              <img src="{% static 'images/avatars/' %}{{ user_avatar|default:'202156.png' }}" alt="{{ user_display_name|default:user.username }}" class="avatar avatar-sm" onerror="this.onerror=null; this.src='{% static 'images/avatars/202156.png' %}';">
             </div>
             <div class="profile-dropdown-user-info">
-              <div class="profile-dropdown-name">{{ user.username }}</div>
-              <div class="profile-dropdown-email">{{ user.email|default:"" }}</div>
+              <div class="profile-dropdown-name">{{ user_display_name|default:user.username }}</div>
+              <div class="profile-dropdown-email">@{{ user.username }}</div>
             </div>
           </div>
           <div class="profile-dropdown-divider"></div>
@@ -101,6 +138,12 @@
       if (e) {
         e.preventDefault();
         e.stopPropagation();
+      }
+      var notifMenu = document.getElementById("notifMenu");
+      if (notifMenu && notifMenu.classList.contains("open")) {
+        notifMenu.classList.remove("open");
+        var bell = document.getElementById("headerBellBtn");
+        if (bell) bell.setAttribute("aria-expanded", "false");
       }
       var isOpen = profileMenu.classList.toggle("open");
       profileTrigger.setAttribute("aria-expanded", isOpen ? "true" : "false");
@@ -156,7 +199,7 @@
   updateHeaderScroll();
 })();
 </script>
-<script src="{% static 'js/shared/ux.js' %}" defer></script>
+<script src="{% static 'js/shared/ux.js' %}?v=3.0.25" defer></script>
 <script type="speculationrules">
 {
   "prefetch": [
@@ -167,7 +210,11 @@
           { "href_matches": "/*" },
           { "not": { "href_matches": "/login/logout/*" } },
           { "not": { "href_matches": "/settings/sync/*" } },
-          { "not": { "href_matches": "/library/*/delete/*" } }
+          { "not": { "href_matches": "/library/*/delete/*" } },
+          { "not": { "href_matches": "/library/export/*" } },
+          { "not": { "href_matches": "/library/sync/*" } },
+          { "not": { "href_matches": "/s/folder/*/export*" } },
+          { "not": { "href_matches": "/*/qr.png*" } }
         ]
       },
       "eagerness": "conservative"
@@ -175,3 +222,53 @@
   ]
 }
 </script>
+{% if request.user.is_authenticated %}
+  <button type="button"
+          class="secret-mode-fab {% if secret_mode_active %}is-unlocked{% elif has_secret_pin %}is-locked{% endif %}"
+          id="secretModeHeaderBtn"
+          data-endpoint="{% url 'user_settings:secret_mode' %}"
+          data-has-pin="{% if has_secret_pin %}1{% else %}0{% endif %}"
+          data-unlocked="{% if secret_mode_active %}1{% else %}0{% endif %}"
+          title="{% if secret_mode_active %}Incognito Mode Active — Click to return to Normal Mode{% elif has_secret_pin %}Unlock Incognito Mode{% else %}Set up Incognito Mode{% endif %}">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+      {% if secret_mode_active %}
+        <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 9.9-1"></path>
+      {% else %}
+        <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+      {% endif %}
+    </svg>
+    <span>{% if secret_mode_active %}Exit Incognito{% else %}Incognito{% endif %}</span>
+  </button>
+  <div class="secret-pin-backdrop" id="secretPinBackdrop" hidden>
+    <div class="secret-pin-dialog" role="dialog" aria-modal="true" aria-labelledby="secretPinTitle">
+      <div class="secret-pin-header">
+        <div>
+          <h3 id="secretPinTitle">{% if secret_mode_active %}Incognito Mode Active{% elif has_secret_pin %}Unlock Incognito Mode{% else %}Set Up Incognito Mode{% endif %}</h3>
+          <p>{% if has_secret_pin %}Enter your PIN or passcode to view hidden titles and incognito folders.{% else %}Create a 4–24 character passcode to enable Incognito Mode.{% endif %}</p>
+        </div>
+        <button type="button" class="secret-pin-close" id="secretPinCloseBtn" aria-label="Close">×</button>
+      </div>
+      {% if has_secret_pin %}
+        <form id="secretPinForm" class="secret-pin-form" data-action="unlock">
+          {% csrf_token %}
+          <input type="password" id="secretPinModalInput" class="secret-pin-input" maxlength="24" placeholder="Enter Incognito PIN…" autocomplete="off" required>
+          <p class="secret-pin-error" id="secretPinModalError" role="alert"></p>
+          <div class="secret-pin-actions">
+            <button type="button" class="btn-ghost-sm" id="secretPinCancelBtn">Cancel</button>
+            <button type="submit" class="btn-primary-sm" id="secretPinSubmitBtn">Unlock Incognito</button>
+          </div>
+        </form>
+      {% else %}
+        <form id="secretPinForm" class="secret-pin-form" data-action="setup_pin">
+          {% csrf_token %}
+          <input type="password" id="secretPinModalInput" class="secret-pin-input" minlength="4" maxlength="24" placeholder="Choose a 4–24 character PIN…" autocomplete="new-password" required>
+          <p class="secret-pin-error" id="secretPinModalError" role="alert"></p>
+          <div class="secret-pin-actions">
+            <a href="{% url 'user_settings:settings' %}#privacy" class="btn-ghost-sm">Open Settings</a>
+            <button type="submit" class="btn-primary-sm" id="secretPinSubmitBtn">Set PIN &amp; Unlock</button>
+          </div>
+        </form>
+      {% endif %}
+    </div>
+  </div>
+{% endif %}

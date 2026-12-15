@@ -1,4 +1,4 @@
-APP_VERSION = '2.0.0'
+APP_VERSION = '3.0.0'
 
 """
 Django settings for renote project.
@@ -10,6 +10,8 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 """
 
 import os
+import socket
+import sys
 from pathlib import Path
 from django.core.exceptions import ImproperlyConfigured
 import dj_database_url
@@ -109,6 +111,7 @@ INSTALLED_APPS = [
     'apps.media_catalog',
     'apps.user_library_log',
     'apps.library',
+    'apps.mobile_api',
 ]
 
 MIDDLEWARE = [
@@ -144,30 +147,83 @@ WSGI_APPLICATION = 'renote.wsgi.application'
 
 # Database
 # https://docs.djangoproject.com/en/5.2/ref/settings/#databases
-IS_OFFLINE_CLIENT = os.environ.get('IS_OFFLINE_CLIENT', 'False').lower() in ('true', '1')
+def _is_postgres_reachable(db_cfg, timeout=2.5):
+    """Fast bounded probe for Online-First Supabase selection with SQLite fallback."""
+    host = db_cfg.get('HOST')
+    port = int(db_cfg.get('PORT') or 5432)
+    if not host:
+        return False
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            pass
+    except OSError:
+        return False
+    try:
+        import psycopg2
+        conn = psycopg2.connect(
+            host=host,
+            port=port,
+            dbname=db_cfg.get('NAME') or 'postgres',
+            user=db_cfg.get('USER') or '',
+            password=db_cfg.get('PASSWORD') or '',
+            sslmode=(db_cfg.get('OPTIONS') or {}).get('sslmode', 'prefer'),
+            connect_timeout=max(2, int(timeout)),
+        )
+        conn.close()
+        return True
+    except Exception:
+        return False
+
+
+IS_OFFLINE_CLIENT = os.environ.get('IS_OFFLINE_CLIENT', 'False').lower() in ('true', '1', 'yes')
+FORCE_LOCAL_SQLITE = os.environ.get('FORCE_LOCAL_SQLITE', 'False').lower() in ('true', '1', 'yes')
+_RUNNING_TESTS = 'test' in sys.argv
+_SQLITE_DB_CONFIG = {
+    'ENGINE': 'django.db.backends.sqlite3',
+    'NAME': BASE_DIR / 'db.sqlite3',
+}
+_REMOTE_DB_URL = (
+    os.environ.get('SUPABASE_DB_URL') or os.environ.get('DATABASE_URL') or ''
+).strip()
+_HAS_REMOTE_DB = bool(_REMOTE_DB_URL) and not _REMOTE_DB_URL.lower().startswith('sqlite')
 
 if IS_OFFLINE_CLIENT:
-    DATABASES = {
-        'default': {
-            'ENGINE': 'django.db.backends.sqlite3',
-            'NAME': BASE_DIR / 'db.sqlite3',
-        }
-    }
-    supabase_db_url = os.environ.get('SUPABASE_DB_URL') or os.environ.get('DATABASE_URL')
-    if supabase_db_url and 'sqlite' not in supabase_db_url:
-        DATABASES['supabase'] = dj_database_url.parse(
-            supabase_db_url,
+    if _HAS_REMOTE_DB:
+        _supabase_cfg = dj_database_url.parse(
+            _REMOTE_DB_URL,
             conn_max_age=600,
             conn_health_checks=True,
         )
+        _supabase_cfg.setdefault('OPTIONS', {})
+        _supabase_cfg['OPTIONS'].setdefault('connect_timeout', 5)
+    else:
+        _supabase_cfg = None
+
+    # Online-first: prefer live Supabase when reachable; fall back to local SQLite offline.
+    if _supabase_cfg and not FORCE_LOCAL_SQLITE and not _RUNNING_TESTS and _is_postgres_reachable(_supabase_cfg):
+        DATABASES = {
+            'default': _supabase_cfg,
+            'supabase': _supabase_cfg,
+            'local_sqlite': _SQLITE_DB_CONFIG,
+        }
+        ACTIVE_DB_MODE = 'supabase'
+    else:
+        DATABASES = {
+            'default': _SQLITE_DB_CONFIG,
+            'local_sqlite': _SQLITE_DB_CONFIG,
+        }
+        if _supabase_cfg:
+            DATABASES['supabase'] = _supabase_cfg
+        ACTIVE_DB_MODE = 'sqlite_fallback' if _supabase_cfg else 'sqlite'
 else:
     DATABASES = {
-        'default': dj_database_url.config(
-            default=os.environ.get('DATABASE_URL', f'sqlite:///{BASE_DIR}/db.sqlite3'),
+        'default': dj_database_url.parse(
+            _REMOTE_DB_URL,
             conn_max_age=600,
             conn_health_checks=True,
-        )
+        ) if _HAS_REMOTE_DB else _SQLITE_DB_CONFIG,
     }
+    ACTIVE_DB_MODE = 'supabase' if _HAS_REMOTE_DB else 'sqlite'
 
 # DATABASES = {
 #     'default': dj_database_url.config(

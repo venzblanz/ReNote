@@ -8,8 +8,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Your Library - renote</title>
   {% include 'shared/seo_meta.html' with meta_title="Your Library - renote" noindex=True %}
-  <link rel="stylesheet" href="{% static 'css/shared/base.css' %}">
-  <link rel="stylesheet" href="{% static 'css/library/library.css' %}">
+  <link rel="stylesheet" href="{% static 'css/shared/base.css' %}?v=3.0.25">
+  <link rel="stylesheet" href="{% static 'css/library/library.css' %}?v=3.0.25">
 </head>
 <body>
 
@@ -27,6 +27,9 @@
           <path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"></path>
         </svg>
         <span>Folders</span>
+      </a>
+      <a href="{% url 'library:import_export' %}" class="btn-folders" title="Import notes, sync AniList/MAL, or export library">
+        <span>Import / Export</span>
       </a>
       <a href="{% url 'library:add' %}" class="btn-auth">+ Add Title</a>
     </div>
@@ -49,6 +52,20 @@
       <button type="button" class="watchlist-status-btn {% if active_status == 'planned' %}active{% endif %}" data-status="planned">Planned</button>
     </div>
     <div class="watchlist-sort-wrapper">
+      <div class="list-view-switcher" id="listViewSwitcher" role="group" aria-label="Display style">
+        <button type="button" class="view-mode-btn active" data-view-mode="grid" title="Poster grid" aria-label="Poster grid">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+        </button>
+        <button type="button" class="view-mode-btn" data-view-mode="list-detailed" title="List with image" aria-label="List with image">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="6" height="7" rx="1"/><line x1="12" y1="6" x2="21" y2="6"/><line x1="12" y1="10" x2="18" y2="10"/><rect x="3" y="13" width="6" height="7" rx="1"/><line x1="12" y1="15" x2="21" y2="15"/><line x1="12" y1="19" x2="18" y2="19"/></svg>
+        </button>
+        <button type="button" class="view-mode-btn" data-view-mode="list-compact" title="Compact list with thumbnail" aria-label="Compact list with thumbnail">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="4" height="4" rx="1"/><line x1="10" y1="6" x2="21" y2="6"/><rect x="3" y="10" width="4" height="4" rx="1"/><line x1="10" y1="12" x2="21" y2="12"/><rect x="3" y="16" width="4" height="4" rx="1"/><line x1="10" y1="18" x2="21" y2="18"/></svg>
+        </button>
+        <button type="button" class="view-mode-btn" data-view-mode="list-text" title="Title-only list" aria-label="Title-only list">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+        </button>
+      </div>
       <select id="watchlistSortSelect" class="watchlist-sort-select" aria-label="Sort library">
         <option value="last_added" {% if active_sort == 'last_added' or not active_sort %}selected{% endif %}>Recently Added</option>
         <option value="rating_desc" {% if active_sort == 'rating_desc' %}selected{% endif %}>Rating (High-Low)</option>
@@ -99,6 +116,7 @@
             <option value="manga" {% if active_type == 'manga' %}selected{% endif %}>Manga</option>
             <option value="movie" {% if active_type == 'movie' %}selected{% endif %}>Movie</option>
             <option value="novel" {% if active_type == 'novel' %}selected{% endif %}>Novel</option>
+            <option value="music" {% if active_type == 'music' %}selected{% endif %}>Music</option>
           </select>
         </div>
         <div class="watchlist-filter-item">
@@ -155,9 +173,13 @@
          data-endpoint="{% url 'library:list' %}"
          data-fallback-img="{% static 'images/moon.png' %}"
          data-page="{{ page|default:1 }}"
+         data-total-pages="{{ total_pages|default:1 }}"
+         data-page-size="{{ page_size|default:24 }}"
          data-has-next="{{ has_next|yesno:'true,false' }}"
          data-next-page="{{ next_page|default:'' }}"
          data-total-matching="{{ total_matching|default:0 }}"
+         data-start-index="{{ start_index|default:0 }}"
+         data-end-index="{{ end_index|default:0 }}"
          data-loaded-through="{{ loaded_through|default:0 }}">
       {% for log in logs %}
         <div class="media-card"
@@ -190,7 +212,7 @@
                 <span class="stars unrated">Unrated</span>
               {% endif %}
               {% if log.rewatch_count %}
-                <span class="rewatch">{{ log.rewatch_count }} rewatch{{ log.rewatch_count|pluralize }}</span>
+                <span class="rewatch">{{ log.rewatch_count }} rewatch{{ log.rewatch_count|pluralize:"es" }}</span>
               {% else %}
                 <span class="rewatch-zero">0 rewatches</span>
               {% endif %}
@@ -199,9 +221,11 @@
         </div>
       {% endfor %}
     </div>
-    <div class="library-pagination-row" id="libraryPaginationRow" {% if total_matching == 0 %}hidden{% endif %}>
-      <span class="library-count-summary" id="libraryCountSummary">Showing {{ loaded_through|default:0 }} of {{ total_matching|default:0 }} titles</span>
-      <button type="button" id="loadMoreBtn" class="btn-load-more" {% if not has_next %}hidden{% endif %}>Load more titles</button>
+    <div class="renote-pagination-bar" id="libraryPaginationRow" {% if total_matching == 0 %}hidden{% endif %}>
+      <span class="library-count-summary" id="libraryCountSummary">
+        Showing {{ start_index|default:0 }}–{{ end_index|default:0 }} of {{ total_matching|default:0 }} title{{ total_matching|pluralize }} · Page {{ page|default:1 }} of {{ total_pages|default:1 }}
+      </span>
+      <nav class="renote-page-controls" id="libraryPageControls" aria-label="Library pagination"></nav>
     </div>
   {% else %}
     <p class="empty-state">Nothing here yet. <a href="{% url 'library:add' %}">Add your first title</a> to get started.</p>
@@ -217,7 +241,7 @@
 
 {{ media_genres|json_script:"mediaGenresData" }}
 
-<script src="{% static 'js/library/library.js' %}"></script>
+<script src="{% static 'js/library/library.js' %}?v=3.0.25"></script>
 
 {% include 'shared/mobile_nav.html' with active_nav='library' %}
 

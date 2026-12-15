@@ -380,10 +380,10 @@ document.addEventListener('DOMContentLoaded', () => {
   function statusMatchesCard(cardStatus) {
     if (currentStatus === "all") return true;
     if (currentStatus === "in_progress" || currentStatus === "watching") {
-      return cardStatus === "watching" || cardStatus === "reading" || cardStatus === "in_progress";
+      return cardStatus === "watching" || cardStatus === "reading" || cardStatus === "listening" || cardStatus === "in_progress";
     }
     if (currentStatus === "planned") {
-      return cardStatus === "plan to watch" || cardStatus === "plan to read" || cardStatus === "planned";
+      return cardStatus === "plan to watch" || cardStatus === "plan to read" || cardStatus === "plan to listen" || cardStatus === "planned";
     }
     if (currentStatus === "completed") {
       return cardStatus === "completed";
@@ -395,6 +395,74 @@ document.addEventListener('DOMContentLoaded', () => {
       return cardStatus === "dropped";
     }
     return cardStatus === currentStatus;
+  }
+
+  function buildFolderReturnUrl() {
+    const params = new URLSearchParams();
+    if (currentStatus && currentStatus !== "all") params.set("status", currentStatus);
+    if (currentType && currentType !== "all") params.set("type", currentType);
+    if (currentSeason && currentSeason !== "all") params.set("season", currentSeason);
+    if (currentYear && currentYear !== "all") params.set("year", currentYear);
+    if (currentSort && currentSort !== "last_added") params.set("sort", currentSort);
+    if (selectedGenres.size > 0) params.set("genres", Array.from(selectedGenres).join(","));
+    if (currentSearch && currentSearch.trim()) params.set("q", currentSearch.trim());
+    const qs = params.toString();
+    const basePath = window.location.pathname || "/library/folders/";
+    return qs ? `${basePath}?${qs}` : basePath;
+  }
+
+  function syncFolderUrlAndCardLinks() {
+    if (!folderItemsGrid) return;
+    const returnUrl = buildFolderReturnUrl();
+    if (window.history && typeof window.history.replaceState === "function") {
+      window.history.replaceState(null, "", returnUrl);
+    }
+    const encoded = encodeURIComponent(returnUrl);
+    folderItemsGrid.querySelectorAll(".card-cover-link, .card-title-link").forEach((link) => {
+      if (!link.dataset.baseHref) {
+        link.dataset.baseHref = (link.getAttribute("href") || "").split("?")[0];
+      }
+      if (link.dataset.baseHref) {
+        link.setAttribute("href", `${link.dataset.baseHref}?back=${encoded}`);
+      }
+    });
+  }
+
+  function restoreFolderFiltersFromUrl() {
+    const params = new URLSearchParams(window.location.search);
+    const st = (params.get("status") || "all").toLowerCase();
+    const tp = (params.get("type") || "all").toLowerCase();
+    const sn = (params.get("season") || "all").toLowerCase();
+    const yr = params.get("year") || "all";
+    const srt = params.get("sort") || "last_added";
+    const q = params.get("q") || "";
+    const genresRaw = params.get("genres") || "";
+
+    currentStatus = st;
+    if (statusPillsContainer) {
+      statusPillsContainer.querySelectorAll(".watchlist-status-btn").forEach((b) => {
+        b.classList.toggle("active", (b.dataset.status || "all").toLowerCase() === st);
+      });
+    }
+    currentType = tp;
+    if (filterTypeSelect) filterTypeSelect.value = tp;
+    currentSeason = sn;
+    if (filterSeasonSelect) filterSeasonSelect.value = sn;
+    currentYear = yr;
+    if (filterYearSelect) filterYearSelect.value = yr;
+    currentSort = srt;
+    if (sortSelect) sortSelect.value = srt;
+    currentSearch = q;
+    if (searchInput) searchInput.value = q;
+    if (searchClearBtn) searchClearBtn.hidden = !q.trim();
+
+    selectedGenres.clear();
+    genresRaw.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean).forEach((g) => selectedGenres.add(g));
+    if (genreContainer) {
+      genreContainer.querySelectorAll(".watchlist-genre-btn").forEach((b) => {
+        b.classList.toggle("active", selectedGenres.has((b.dataset.genre || "").toLowerCase()));
+      });
+    }
   }
 
   function applyFolderFilters() {
@@ -473,6 +541,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (typeof updateSelectionState === "function") {
       updateSelectionState();
     }
+    syncFolderUrlAndCardLinks();
   }
 
   // Status Pills Click
@@ -492,6 +561,7 @@ document.addEventListener('DOMContentLoaded', () => {
     sortSelect.addEventListener("change", () => {
       currentSort = sortSelect.value;
       sortFolderCards(currentSort);
+      syncFolderUrlAndCardLinks();
     });
   }
 
@@ -618,6 +688,60 @@ document.addEventListener('DOMContentLoaded', () => {
     applyFiltersBtn.addEventListener("click", () => {
       applyFolderFilters();
     });
+  }
+
+  if (folderItemsGrid) {
+    // File-Manager List View Mode Switcher (shared preference with Library)
+    const viewSwitcher = document.getElementById("listViewSwitcher");
+    const VIEW_MODE_KEY = "renote_list_view_mode";
+    const VALID_MODES = ["grid", "list-detailed", "list-compact", "list-text"];
+
+    function applyFolderViewMode(mode) {
+      const chosen = VALID_MODES.includes(mode) ? mode : "grid";
+      VALID_MODES.forEach((m) => folderItemsGrid.classList.remove(`view-${m}`));
+      folderItemsGrid.classList.add(`view-${chosen}`);
+      if (viewSwitcher) {
+        viewSwitcher.querySelectorAll(".view-mode-btn").forEach((btn) => {
+          const active = btn.dataset.viewMode === chosen;
+          btn.classList.toggle("active", active);
+          btn.setAttribute("aria-pressed", active ? "true" : "false");
+        });
+      }
+      try {
+        localStorage.setItem(VIEW_MODE_KEY, chosen);
+      } catch (_e) {}
+    }
+
+    if (viewSwitcher) {
+      viewSwitcher.addEventListener("click", (e) => {
+        const btn = e.target.closest(".view-mode-btn[data-view-mode]");
+        if (!btn) return;
+        applyFolderViewMode(btn.dataset.viewMode);
+      });
+    }
+    try {
+      applyFolderViewMode(localStorage.getItem(VIEW_MODE_KEY) || "grid");
+    } catch (_e) {
+      applyFolderViewMode("grid");
+    }
+
+    restoreFolderFiltersFromUrl();
+    if (currentSort && currentSort !== "last_added") {
+      sortFolderCards(currentSort);
+    }
+    applyFolderFilters();
+
+    const folderId = folderMain ? folderMain.getAttribute("data-folder-id") : "default";
+    const runFolderNewBadges = () => {
+      if (window.ReNoteUX && typeof window.ReNoteUX.applyNewBadges === "function") {
+        window.ReNoteUX.applyNewBadges(folderItemsGrid, `folder_${folderId}`);
+      }
+    };
+    if (document.readyState === "complete") {
+      runFolderNewBadges();
+    } else {
+      window.addEventListener("load", runFolderNewBadges, { once: true });
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -754,12 +878,302 @@ document.addEventListener('DOMContentLoaded', () => {
     btnCancelDeleteFolder.addEventListener('click', () => closeModal(deleteFolderModal));
   }
 
+  // ---------------------------------------------------------------------------
+  // 4b. Segmented Visibility Option Cards & Folder Rename/Share Modal
+  // ---------------------------------------------------------------------------
+  document.querySelectorAll('.visibility-option-grid').forEach((grid) => {
+    const targetId = grid.dataset.targetInput;
+    const targetInput = targetId ? document.getElementById(targetId) : null;
+    const cards = Array.from(grid.querySelectorAll('.visibility-option-card'));
+    cards.forEach((card) => {
+      card.addEventListener('click', () => {
+        if (card.disabled) return;
+        cards.forEach((c) => {
+          const active = c === card;
+          c.classList.toggle('is-selected', active);
+          c.setAttribute('aria-checked', active ? 'true' : 'false');
+        });
+        if (targetInput) {
+          targetInput.value = card.dataset.vis || 'private';
+        }
+      });
+    });
+  });
+
+  const folderSettingsModal = document.getElementById('folderSettingsModal');
+  const btnOpenFolderSettingsModal = document.getElementById('btnOpenFolderSettingsModal');
+  const btnCloseFolderSettingsModal = document.getElementById('btnCloseFolderSettingsModal');
+  const btnCancelFolderSettings = document.getElementById('btnCancelFolderSettings');
+  const folderSettingsForm = document.getElementById('folderSettingsForm');
+  const copyFolderShareUrlBtn = document.getElementById('copyFolderShareUrlBtn');
+  const folderShareUrlInput = document.getElementById('folderShareUrlInput');
+  const quickCopyFolderLinkBtn = document.getElementById('quickCopyFolderLinkBtn');
+
+  if (btnOpenFolderSettingsModal) {
+    btnOpenFolderSettingsModal.addEventListener('click', () => {
+      const feedbackEl = document.getElementById('folderSettingsFeedback');
+      if (feedbackEl) feedbackEl.textContent = '';
+      openModal(folderSettingsModal);
+    });
+  }
+  if (btnCloseFolderSettingsModal) {
+    btnCloseFolderSettingsModal.addEventListener('click', () => closeModal(folderSettingsModal));
+  }
+  if (btnCancelFolderSettings) {
+    btnCancelFolderSettings.addEventListener('click', () => closeModal(folderSettingsModal));
+  }
+  if (copyFolderShareUrlBtn && folderShareUrlInput) {
+    copyFolderShareUrlBtn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(folderShareUrlInput.value);
+        copyFolderShareUrlBtn.textContent = 'Copied!';
+        setTimeout(() => {
+          copyFolderShareUrlBtn.textContent = 'Copy';
+        }, 1500);
+      } catch (_err) {
+        folderShareUrlInput.select();
+      }
+    });
+  }
+  if (quickCopyFolderLinkBtn) {
+    quickCopyFolderLinkBtn.addEventListener('click', async () => {
+      const shareUrl = quickCopyFolderLinkBtn.dataset.url || '';
+      if (!shareUrl) return;
+      try {
+        await navigator.clipboard.writeText(shareUrl);
+        quickCopyFolderLinkBtn.textContent = 'Copied!';
+        if (window.ReNoteUX && typeof window.ReNoteUX.showToast === 'function') {
+          window.ReNoteUX.showToast({ message: 'Share link copied to clipboard!' });
+        }
+        setTimeout(() => {
+          quickCopyFolderLinkBtn.textContent = 'Copy Link';
+        }, 1600);
+      } catch (_err) {
+        // Fallback: open modal so user can manually select the link
+        openModal(folderSettingsModal);
+      }
+    });
+  }
+
+  if (folderSettingsForm && folderSettingsModal) {
+    folderSettingsForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const updateUrl = folderSettingsModal.dataset.updateUrl;
+      const csrfInput = folderSettingsForm.querySelector('[name=csrfmiddlewaretoken]');
+      const saveBtn = document.getElementById('btnSaveFolderSettings');
+      const feedbackEl = document.getElementById('folderSettingsFeedback');
+      const nameVal = (document.getElementById('editFolderNameInput')?.value || '').trim();
+      const descVal = (document.getElementById('editFolderDescInput')?.value || '').trim();
+      const visInput = document.getElementById('editFolderVisibilitySelect');
+      const visVal = visInput ? visInput.value : 'private';
+
+      if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.textContent = 'Saving…';
+      }
+      if (feedbackEl) feedbackEl.textContent = '';
+
+      try {
+        const res = await fetch(updateUrl, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': csrfInput ? csrfInput.value : '',
+          },
+          body: JSON.stringify({
+            name: nameVal,
+            description: descVal,
+            visibility: visVal,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+          if (feedbackEl) {
+            feedbackEl.textContent = data.error || 'Could not update folder.';
+            feedbackEl.className = 'folder-settings-feedback is-error';
+          }
+          return;
+        }
+        const headingName = document.getElementById('folderHeadingName');
+        const headingDesc = document.getElementById('folderHeadingDesc');
+        const visBadge = document.getElementById('folderVisibilityBadge');
+        const shareBox = document.getElementById('folderShareLinkBox');
+        const quickShareBar = document.getElementById('folderQuickShareBar');
+        const quickOpenGuestLink = document.getElementById('quickOpenGuestLink');
+        const quickDownloadQrLink = document.getElementById('quickDownloadQrLink');
+        const modalDownloadQrLink = document.getElementById('downloadFolderQrLink');
+        const modalPreviewLink = document.getElementById('openFolderGuestPreviewLink');
+
+        if (headingName) headingName.textContent = data.name;
+        const bcName = document.getElementById('folderBreadcrumbName');
+        if (bcName) bcName.textContent = data.name;
+        document.title = `${data.name} — renote`;
+        if (headingDesc) {
+          if (data.description) {
+            headingDesc.textContent = data.description;
+          } else {
+            const count = folderItemsGrid ? folderItemsGrid.querySelectorAll('.folder-item-card').length : 0;
+            headingDesc.textContent = `Track and manage this collection · ${count} title${count !== 1 ? 's' : ''}`;
+          }
+        }
+        if (visBadge) {
+          const cap = data.visibility.charAt(0).toUpperCase() + data.visibility.slice(1);
+          visBadge.innerHTML = `<span class="vis-dot"></span>${cap}`;
+          visBadge.className = `visibility-badge visibility-${data.visibility}`;
+        }
+        if (shareBox && folderShareUrlInput) {
+          if (data.share_url) {
+            shareBox.hidden = false;
+            folderShareUrlInput.value = data.share_url;
+            if (modalDownloadQrLink && data.qr_png_url) modalDownloadQrLink.href = `${data.qr_png_url}?download=1`;
+            if (modalPreviewLink) modalPreviewLink.href = data.share_url;
+          } else {
+            shareBox.hidden = true;
+            folderShareUrlInput.value = '';
+          }
+        }
+        if (quickShareBar) {
+          if (data.share_url) {
+            quickShareBar.hidden = false;
+            if (quickCopyFolderLinkBtn) quickCopyFolderLinkBtn.dataset.url = data.share_url;
+            if (quickOpenGuestLink) quickOpenGuestLink.href = data.share_url;
+            if (quickDownloadQrLink && data.qr_png_url) quickDownloadQrLink.href = `${data.qr_png_url}?download=1`;
+          } else {
+            quickShareBar.hidden = true;
+          }
+        }
+        // Automatically close the modal after saving cleanly
+        closeModal(folderSettingsModal);
+        if (window.ReNoteUX && typeof window.ReNoteUX.showToast === 'function') {
+          window.ReNoteUX.showToast({ message: `Saved "${data.name}" (${data.visibility})` });
+        }
+      } catch (_err) {
+        if (feedbackEl) {
+          feedbackEl.textContent = 'Network error updating folder.';
+          feedbackEl.className = 'folder-settings-feedback is-error';
+        }
+      } finally {
+        if (saveBtn) {
+          saveBtn.disabled = false;
+          saveBtn.textContent = 'Save Changes';
+        }
+      }
+    });
+  }
+
   // Duplicate form submission protection on folder mutations
   if (window.ReNoteUX && typeof window.ReNoteUX.bindOnceSubmit === 'function') {
     window.ReNoteUX.bindOnceSubmit(document.getElementById('newFolderForm'), 'Creating…');
     window.ReNoteUX.bindOnceSubmit(document.getElementById('addTitlesForm'), 'Adding…');
     window.ReNoteUX.bindOnceSubmit(document.querySelector('.modal-delete-folder-form'), 'Deleting…');
   }
+
+  // ---------------------------------------------------------------------------
+  // 4b. Import List into This Folder (Library-First -> API Fallback)
+  // ---------------------------------------------------------------------------
+  const folderImportModal = document.getElementById('importFolderListModal');
+  const btnOpenFolderImportModal = document.getElementById('btnOpenFolderImportModal');
+  const btnCloseFolderImportModal = document.getElementById('btnCloseFolderImportModal');
+  const btnCancelFolderImport = document.getElementById('btnCancelFolderImport');
+  const folderImportForm = document.getElementById('folderImportForm');
+  const folderImportFeedback = document.getElementById('folderImportFeedback');
+  const btnSubmitFolderImport = document.getElementById('btnSubmitFolderImport');
+  const folderImportNotesText = document.getElementById('folderImportNotesText');
+  const folderImportFileInput = document.getElementById('folderImportFileInput');
+  const folderImportSkipOther = document.getElementById('folderImportSkipOther');
+
+  let activeFolderImportJobId = null;
+
+  if (btnOpenFolderImportModal && folderImportModal) {
+    btnOpenFolderImportModal.addEventListener('click', () => {
+      if (folderImportFeedback) {
+        folderImportFeedback.textContent = '';
+        folderImportFeedback.className = 'folder-settings-feedback';
+      }
+      openModal(folderImportModal);
+      if (folderImportNotesText) setTimeout(() => folderImportNotesText.focus(), 40);
+    });
+  }
+  if (btnCloseFolderImportModal && folderImportModal) {
+    btnCloseFolderImportModal.addEventListener('click', () => closeModal(folderImportModal));
+  }
+  if (btnCancelFolderImport && folderImportModal) {
+    btnCancelFolderImport.addEventListener('click', () => closeModal(folderImportModal));
+  }
+  if (folderImportModal) {
+    folderImportModal.addEventListener('click', (e) => {
+      if (e.target === folderImportModal) closeModal(folderImportModal);
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !folderImportModal.hidden) closeModal(folderImportModal);
+    });
+  }
+
+  if (folderImportForm && folderMain) {
+    const importUrl = folderMain.getAttribute('data-import-url');
+    folderImportForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!importUrl) return;
+      if (folderImportFeedback) {
+        folderImportFeedback.textContent = '';
+        folderImportFeedback.className = 'folder-settings-feedback';
+      }
+      const fd = new FormData(folderImportForm);
+      fd.set('skip_in_other_folders', folderImportSkipOther && folderImportSkipOther.checked ? '1' : '0');
+
+      if (btnSubmitFolderImport) {
+        btnSubmitFolderImport.disabled = true;
+        btnSubmitFolderImport.textContent = 'Starting…';
+      }
+      try {
+        const res = await fetch(importUrl, {
+          method: 'POST',
+          headers: {
+            'X-CSRFToken': folderMain.getAttribute('data-csrf') || '',
+            'X-Requested-With': 'XMLHttpRequest',
+          },
+          body: fd,
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+          if (folderImportFeedback) {
+            folderImportFeedback.textContent = data.error || 'Could not start folder import.';
+            folderImportFeedback.className = 'folder-settings-feedback is-error';
+          }
+          return;
+        }
+        activeFolderImportJobId = data.job ? data.job.id : null;
+        if (folderImportNotesText) folderImportNotesText.value = '';
+        if (folderImportFileInput) folderImportFileInput.value = '';
+        closeModal(folderImportModal);
+        window.dispatchEvent(new CustomEvent('renote:import-started'));
+        if (window.ReNoteUX && typeof window.ReNoteUX.showToast === 'function') {
+          window.ReNoteUX.showToast({ message: 'Folder import started — checking your library first.' });
+        }
+      } catch (_err) {
+        if (folderImportFeedback) {
+          folderImportFeedback.textContent = 'Network error starting folder import.';
+          folderImportFeedback.className = 'folder-settings-feedback is-error';
+        }
+      } finally {
+        if (btnSubmitFolderImport) {
+          btnSubmitFolderImport.disabled = false;
+          btnSubmitFolderImport.textContent = 'Start Folder Import';
+        }
+      }
+    });
+  }
+
+  window.addEventListener('renote:import-progress', (e) => {
+    const job = e.detail;
+    if (!job || !activeFolderImportJobId || job.id !== activeFolderImportJobId) return;
+    if (job.status === 'completed' || job.status === 'cancelled') {
+      activeFolderImportJobId = null;
+      if ((job.added_items || 0) > 0) {
+        window.location.reload();
+      }
+    }
+  });
 
   // ---------------------------------------------------------------------------
   // 5. Back to Top Button

@@ -1,0 +1,382 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <link rel="icon" type="image/png" href="{% static 'images/renote_lotus_tab.png' %}?v=3">
+  <link rel="apple-touch-icon" href="{% static 'images/renote_lotus_tab.png' %}?v=3">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Notifications — renote</title>
+  {% include 'shared/seo_meta.html' with meta_title="Notifications - renote" noindex=True %}
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:ital,wght@0,300..800;1,300..800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'css/shared/base.css' %}?v=3.0.25">
+  <link rel="stylesheet" href="{% static 'css/user_settings/settings.css' %}?v=3.0.25">
+  <style>
+    .notif-page-header-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      flex-wrap: wrap;
+      gap: 14px;
+    }
+    .notif-page-actions {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .notif-page-btn {
+      height: 36px;
+      padding: 0 14px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: #14141A;
+      color: #E4E4E7;
+      font-size: 0.82rem;
+      font-weight: 600;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      cursor: pointer;
+    }
+    .notif-page-btn:hover {
+      background: #1D1D26;
+      color: #fff;
+    }
+    .notif-nav-count {
+      margin-left: auto;
+      font-size: 0.75rem;
+      opacity: 0.72;
+    }
+    .notif-feed-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+    .notif-feed-row {
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    .notif-feed-row:last-child {
+      border-bottom: 0;
+    }
+    .notif-feed-link {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 15px 12px;
+      border-radius: 10px;
+      text-decoration: none;
+      transition: background-color 0.14s ease;
+    }
+    .notif-feed-link:hover {
+      background: rgba(255, 255, 255, 0.035);
+    }
+    .notif-feed-row.is-unread .notif-feed-link {
+      background: rgba(255, 255, 255, 0.025);
+    }
+    .notif-feed-left {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      min-width: 0;
+      flex: 1;
+    }
+    .notif-feed-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 3px;
+      margin-top: 6px;
+      flex-shrink: 0;
+      background: #A1A1AA;
+    }
+    .notif-feed-dot.kind-running { background: #38BDF8; }
+    .notif-feed-dot.kind-success { background: #34D399; }
+    .notif-feed-dot.kind-warning { background: #FBBF24; }
+    .notif-feed-dot.kind-error { background: #F87171; }
+    .notif-feed-dot.kind-activity { background: #A78BFA; }
+    .notif-feed-text {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .notif-feed-title {
+      font-size: 0.92rem;
+      font-weight: 600;
+      color: #FFFFFF;
+      line-height: 1.35;
+    }
+    .notif-feed-sub {
+      font-size: 0.82rem;
+      color: #9A9AA6;
+      line-height: 1.45;
+    }
+    .notif-feed-time {
+      font-size: 0.76rem;
+      color: #71717A;
+      white-space: nowrap;
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+    .notif-page-content {
+      max-width: none !important;
+      width: 100%;
+    }
+    .notif-empty-state {
+      padding: 36px 0;
+      font-size: 0.88rem;
+      color: #8E8E93;
+    }
+  </style>
+</head>
+<body class="settings-body">
+
+{% include 'shared/dash_header.html' with active_nav='notifications' %}
+
+<div class="settings-shell">
+  <div class="settings-header notif-page-header-row">
+    <div>
+      <h1 class="settings-title">Notifications</h1>
+      <p class="settings-subtitle">Background imports, alerts, and recent updates across your {% if secret_mode_active %}Incognito Mode library{% else %}library{% endif %}</p>
+    </div>
+    <div class="notif-page-actions">
+      <button type="button" class="notif-page-btn" id="notifPageMarkReadBtn" data-latest-ms="{{ latest_ms }}">Mark all read</button>
+      <a href="{% url 'library:import_history' %}" class="notif-page-btn">Import History</a>
+    </div>
+  </div>
+
+  <div class="settings-layout">
+    <nav class="settings-nav" id="notifPageTabs" aria-label="Notification categories">
+      <button type="button" class="settings-nav-item active" data-cat="all">
+        <svg class="settings-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+          <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+        </svg>
+        <span>All</span>
+        <span class="notif-nav-count" data-count-for="all">{{ counts.all }}</span>
+      </button>
+
+      <button type="button" class="settings-nav-item" data-cat="imports">
+        <svg class="settings-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+          <polyline points="7 10 12 15 17 10"></polyline>
+          <line x1="12" y1="15" x2="12" y2="3"></line>
+        </svg>
+        <span>Imports &amp; Sync</span>
+        <span class="notif-nav-count" data-count-for="imports">{{ counts.imports }}</span>
+      </button>
+
+      <button type="button" class="settings-nav-item" data-cat="alerts">
+        <svg class="settings-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="10"></circle>
+          <line x1="12" y1="8" x2="12" y2="12"></line>
+          <line x1="12" y1="16" x2="12.01" y2="16"></line>
+        </svg>
+        <span>Alerts &amp; Errors</span>
+        <span class="notif-nav-count" data-count-for="alerts">{{ counts.alerts }}</span>
+      </button>
+
+      <button type="button" class="settings-nav-item" data-cat="activity">
+        <svg class="settings-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+        </svg>
+        <span>Library Activity</span>
+        <span class="notif-nav-count" data-count-for="activity">{{ counts.activity }}</span>
+      </button>
+    </nav>
+
+    <section class="settings-content notif-page-content" aria-live="polite">
+      <ul class="notif-feed-list" id="notifPageList" data-endpoint="{% url 'library:notifications' %}?limit=80">
+        {% for item in notifications %}
+          <li class="notif-feed-row" data-cat="{{ item.category }}" data-epoch="{{ item.epoch_ms }}">
+            <a href="{{ item.url }}" class="notif-feed-link">
+              <div class="notif-feed-left">
+                <span class="notif-feed-dot kind-{{ item.kind }}" aria-hidden="true"></span>
+                <div class="notif-feed-text">
+                  <span class="notif-feed-title">{{ item.title }}</span>
+                  <span class="notif-feed-sub">{{ item.subtitle }}</span>
+                </div>
+              </div>
+              <span class="notif-feed-time">{{ item.timestamp|date:"M d, H:i" }}</span>
+            </a>
+          </li>
+        {% endfor %}
+      </ul>
+      <p class="notif-empty-state" id="notifPageEmpty" style="{% if notifications %}display:none;{% endif %}">You're all caught up — no notifications or recent activity yet.</p>
+    </section>
+  </div>
+</div>
+
+<script>
+(function () {
+  var SEEN_KEY = 'renote_notif_seen_ms';
+  var tabsWrap = document.getElementById('notifPageTabs');
+  var listEl = document.getElementById('notifPageList');
+  var emptyEl = document.getElementById('notifPageEmpty');
+  var markBtn = document.getElementById('notifPageMarkReadBtn');
+  var activeCat = 'all';
+
+  function getSeenMs() {
+    try { return parseInt(localStorage.getItem(SEEN_KEY) || '0', 10) || 0; } catch (e) { return 0; }
+  }
+
+  function applyUnreadMarks() {
+    if (!listEl) return;
+    var seenMs = getSeenMs();
+    Array.from(listEl.querySelectorAll('.notif-feed-row')).forEach(function (row) {
+      var ep = parseInt(row.dataset.epoch || '0', 10) || 0;
+      row.classList.toggle('is-unread', ep > seenMs);
+    });
+  }
+
+  function applyCategoryFilter() {
+    if (!tabsWrap || !listEl) return;
+    var tabs = Array.from(tabsWrap.querySelectorAll('.settings-nav-item'));
+    tabs.forEach(function (t) { t.classList.toggle('active', (t.dataset.cat || 'all') === activeCat); });
+    var rows = Array.from(listEl.querySelectorAll('.notif-feed-row'));
+    var shown = 0;
+    rows.forEach(function (row) {
+      var match = activeCat === 'all' || row.dataset.cat === activeCat;
+      row.style.display = match ? '' : 'none';
+      if (match) shown += 1;
+    });
+    if (emptyEl) {
+      emptyEl.textContent = rows.length === 0
+        ? "You're all caught up — no notifications or recent activity yet."
+        : 'No notifications in this category.';
+      emptyEl.style.display = shown === 0 ? 'block' : 'none';
+    }
+  }
+
+  applyUnreadMarks();
+
+  if (markBtn) {
+    markBtn.addEventListener('click', function () {
+      var latest = Math.max(parseInt(markBtn.dataset.latestMs || '0', 10) || 0, Date.now());
+      try { localStorage.setItem(SEEN_KEY, String(latest)); } catch (e) {}
+      if (listEl) {
+        listEl.querySelectorAll('.notif-feed-row.is-unread').forEach(function (r) { r.classList.remove('is-unread'); });
+      }
+      var dot = document.getElementById('headerBellDot');
+      if (dot) dot.hidden = true;
+      markBtn.textContent = 'All read';
+    });
+  }
+
+  if (tabsWrap && listEl) {
+    var tabs = Array.from(tabsWrap.querySelectorAll('.settings-nav-item'));
+    tabs.forEach(function (tab) {
+      tab.addEventListener('click', function () {
+        activeCat = tab.dataset.cat || 'all';
+        applyCategoryFilter();
+      });
+    });
+    var urlCat = (new URLSearchParams(window.location.search).get('category') || '').toLowerCase();
+    if (urlCat && tabs.some(function (t) { return t.dataset.cat === urlCat; })) {
+      activeCat = urlCat;
+    }
+    applyCategoryFilter();
+  }
+
+  // Live auto-refresher (fast 2.5s while imports are running, polite 12s idle, paused when tab hidden)
+  var endpoint = listEl ? listEl.dataset.endpoint : '';
+  var lastFeedSig = '';
+  var pollTimer = null;
+
+  function renderLiveFeed(data) {
+    if (!listEl || !data || !Array.isArray(data.items)) return;
+    if (markBtn && data.latest_ms) markBtn.dataset.latestMs = String(data.latest_ms);
+    if (data.counts) {
+      ['all', 'imports', 'alerts', 'activity'].forEach(function (k) {
+        var cEl = tabsWrap ? tabsWrap.querySelector('[data-count-for="' + k + '"]') : null;
+        if (cEl && data.counts[k] != null) cEl.textContent = String(data.counts[k]);
+      });
+    }
+    var sig = data.items.map(function (it) { return it.id + ':' + it.subtitle; }).join('|');
+    if (sig === lastFeedSig) return;
+    lastFeedSig = sig;
+
+    var frag = document.createDocumentFragment();
+    data.items.forEach(function (item) {
+      var li = document.createElement('li');
+      li.className = 'notif-feed-row';
+      li.dataset.cat = item.category || 'activity';
+      li.dataset.epoch = String(item.epoch_ms || 0);
+
+      var a = document.createElement('a');
+      a.href = item.url || '/library/';
+      a.className = 'notif-feed-link';
+
+      var left = document.createElement('div');
+      left.className = 'notif-feed-left';
+      var dot = document.createElement('span');
+      dot.className = 'notif-feed-dot kind-' + (item.kind || 'activity');
+      dot.setAttribute('aria-hidden', 'true');
+
+      var txt = document.createElement('div');
+      txt.className = 'notif-feed-text';
+      var titleEl = document.createElement('span');
+      titleEl.className = 'notif-feed-title';
+      titleEl.textContent = item.title || '';
+      var subEl = document.createElement('span');
+      subEl.className = 'notif-feed-sub';
+      subEl.textContent = item.subtitle || '';
+      txt.appendChild(titleEl);
+      txt.appendChild(subEl);
+
+      left.appendChild(dot);
+      left.appendChild(txt);
+
+      var timeEl = document.createElement('span');
+      timeEl.className = 'notif-feed-time';
+      timeEl.textContent = item.time_label || '';
+
+      a.appendChild(left);
+      a.appendChild(timeEl);
+      li.appendChild(a);
+      frag.appendChild(li);
+    });
+    listEl.innerHTML = '';
+    listEl.appendChild(frag);
+    applyUnreadMarks();
+    applyCategoryFilter();
+  }
+
+  function scheduleNext(fast) {
+    if (pollTimer) clearTimeout(pollTimer);
+    pollTimer = setTimeout(pollNotifications, fast ? 2500 : 12000);
+  }
+
+  async function pollNotifications() {
+    if (!endpoint) return;
+    if (document.hidden) {
+      scheduleNext(false);
+      return;
+    }
+    try {
+      var res = await fetch(endpoint, { credentials: 'same-origin' });
+      if (res.ok) {
+        var data = await res.json();
+        renderLiveFeed(data);
+        scheduleNext(Boolean(data && data.has_running));
+        return;
+      }
+    } catch (_err) {}
+    scheduleNext(false);
+  }
+
+  window.addEventListener('renote:import-progress', function () {
+    pollNotifications();
+  });
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) pollNotifications();
+  });
+  scheduleNext(false);
+})();
+</script>
+
+{% include 'shared/mobile_nav.html' with active_nav='notifications' %}
+</body>
+</html>

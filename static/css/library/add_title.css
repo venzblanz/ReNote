@@ -26,8 +26,8 @@
   min-width: 18px;
   height: 18px;
   padding: 0 5px;
-  border-radius: 9999px;
-  background: #6d5dfc;
+  border-radius: 6px;
+  background: #7C3AED;
   color: #ffffff;
   font-size: 0.7rem;
   font-weight: 700;
@@ -123,6 +123,8 @@
   border-radius: 6px;
   font-size: 0.72rem;
   font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
   background: rgba(168, 85, 247, 0.14);
   color: #C084FC;
   border: 1px solid rgba(168, 85, 247, 0.3);
@@ -153,12 +155,12 @@
   gap: 6px;
   font-size: 0.85rem;
   font-weight: 600;
-  border-radius: var(--r-2);
-  background: linear-gradient(135deg, var(--p-600), var(--p-800));
-  border: 1px solid var(--accent-border);
+  border-radius: 9px;
+  background: #7C3AED;
+  border: 1px solid #8B5CF6;
   color: #fff;
   cursor: pointer;
-  transition: all var(--t-fast) var(--ease);
+  transition: background-color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease), transform var(--t-fast) var(--ease);
 }
 .btn-add:hover:not(:disabled) {
   background: linear-gradient(135deg, var(--p-500), var(--p-700));
@@ -251,10 +253,8 @@
   max-width: 420px;
   padding: 12px 18px;
   border-radius: 14px;
-  background: rgba(18, 18, 24, 0.94);
+  background: rgba(18, 18, 24, 0.97);
   border: 1px solid var(--line-2);
-  -webkit-backdrop-filter: blur(20px);
-  backdrop-filter: blur(20px);
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5), 0 0 20px var(--accent-glow-sm);
   color: var(--text);
   font-size: 0.875rem;
@@ -312,28 +312,31 @@
   }
 }
 @media (max-width: 640px) {
-  .results-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    gap: 10px !important;
+  .results-grid,
+  .suggestions-poster-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 8px !important;
   }
   .result-card {
-    padding: 5px;
-    border-radius: 12px;
+    padding: 4px;
+    border-radius: 10px;
   }
   .result-card .cover {
-    border-radius: 8px;
+    border-radius: 7px;
   }
+  .result-card .cover::after,
   .result-card .type-badge {
-    top: 5px;
-    left: 5px;
-    padding: 2px 7px;
-    font-size: 0.65rem;
+    top: 4px;
+    left: 4px;
+    padding: 2px 5px;
+    border-radius: 5px;
+    font-size: 0.56rem;
   }
   .result-card .card-body {
-    padding: 8px 5px 6px;
+    padding: 6px 3px 4px;
   }
   .result-card .card-title {
-    font-size: 0.85rem;
+    font-size: 0.76rem;
     line-height: 1.25;
     height: 2.5em;
     min-height: 2.5em;
@@ -341,25 +344,26 @@
     margin: 0 0 4px;
   }
   .result-card .card-meta {
-    gap: 6px;
+    gap: 4px;
     margin-bottom: 6px;
+    flex-wrap: nowrap;
+    overflow: hidden;
   }
-  .result-card .card-year, .result-card .card-rating {
-    font-size: 0.6875rem;
+  .result-card .card-year,
+  .result-card .card-rating,
+  .suggest-match-text {
+    font-size: 0.64rem;
     padding: 1px 5px;
+    border-radius: 5px;
   }
   .result-card .card-desc {
-    font-size: 0.72rem;
-    line-height: 1.35;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    margin-bottom: 8px;
+    display: none;
   }
   .result-card .btn-add {
-    height: 32px;
-    font-size: 0.75rem;
-    padding: 0 8px;
-    border-radius: 8px;
+    height: 30px;
+    font-size: 0.7rem;
+    padding: 0 6px;
+    border-radius: 7px;
   }
 }
 
@@ -493,4 +497,73 @@
     animation: none !important;
     transition: none !important;
   }
+}
+
+/* Suggested for You Discovery Shelf on Add a Title */
+.add-suggestions-shelf {
+  margin-top: 32px;
+  padding-top: 24px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.add-suggestions-shelf[hidden] {
+  display: none !important;
+}
+
+.suggestions-shelf-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.suggestions-eyebrow {
+  display: inline-block;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #A78BFA;
+  margin-bottom: 4px;
+}
+
+.suggestions-shelf-title {
+  margin: 0 0 6px;
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+  font-weight: 800;
+  color: #fff;
+  letter-spacing: -0.02em;
+}
+
+.suggestions-taste-line {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--dim);
+  line-height: 1.45;
+}
+
+.suggestions-taste-line strong {
+  color: var(--p-300, #C4B5FD);
+  font-weight: 600;
+}
+
+.suggestions-type-tabs {
+  margin: 0;
+}
+
+.suggest-match-text {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #6EE7B7;
+  white-space: nowrap;
+}
+
+.suggest-reason-desc {
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  min-height: 2.4em;
+  margin-bottom: 12px;
 }

@@ -6,28 +6,86 @@ document.addEventListener("DOMContentLoaded", () => {
   const modalPickResult = document.getElementById("modalPickResult");
   const modalFilterType = document.getElementById("modalFilterType");
   const modalFilterStatus = document.getElementById("modalFilterStatus");
+  const modalFilterFolder = document.getElementById("modalFilterFolder");
+  const pickerPoolMeta = document.getElementById("pickerPoolMeta");
   const mobileDockPickerBtn = document.getElementById("mobileDockPickerBtn");
 
-  const formatChips = document.querySelectorAll("#formatChips .filter-chip");
-  formatChips.forEach((chip) => {
-    chip.addEventListener("click", () => {
-      formatChips.forEach(c => c.classList.remove("active"));
+  const formatChipsContainer = document.getElementById("formatChips");
+  if (formatChipsContainer) {
+    formatChipsContainer.addEventListener("click", (e) => {
+      const chip = e.target.closest(".filter-chip");
+      if (!chip) return;
+      formatChipsContainer.querySelectorAll(".filter-chip").forEach((c) => c.classList.remove("active"));
       chip.classList.add("active");
-      if (modalFilterType) modalFilterType.value = chip.dataset.val;
+      if (modalFilterType) modalFilterType.value = chip.dataset.val || "all";
+      updatePickerPoolMeta();
     });
-  });
+  }
 
-  const statusChips = document.querySelectorAll("#statusChips .filter-chip");
-  statusChips.forEach((chip) => {
-    chip.addEventListener("click", () => {
-      statusChips.forEach(c => c.classList.remove("active"));
+  const statusChipsContainer = document.getElementById("statusChips");
+  if (statusChipsContainer) {
+    statusChipsContainer.addEventListener("click", (e) => {
+      const chip = e.target.closest(".filter-chip");
+      if (!chip) return;
+      statusChipsContainer.querySelectorAll(".filter-chip").forEach((c) => c.classList.remove("active"));
       chip.classList.add("active");
-      if (modalFilterStatus) modalFilterStatus.value = chip.dataset.val;
+      if (modalFilterStatus) modalFilterStatus.value = chip.dataset.val || "all";
+      updatePickerPoolMeta();
     });
-  });
+  }
+
+  const folderChipsContainer = document.getElementById("folderChips");
+  if (folderChipsContainer) {
+    folderChipsContainer.addEventListener("click", (e) => {
+      const chip = e.target.closest(".filter-chip");
+      if (!chip) return;
+      folderChipsContainer.querySelectorAll(".filter-chip").forEach((c) => c.classList.remove("active"));
+      chip.classList.add("active");
+      if (modalFilterFolder) modalFilterFolder.value = chip.dataset.val || "all";
+      updatePickerPoolMeta();
+    });
+  }
 
   const pickerCardDeck = document.getElementById("pickerCardDeck");
   const pickerIdleState = document.getElementById("pickerIdleState");
+
+  function getFilteredPickerPool() {
+    const allUserItems = getUserLibraryItems();
+    const typeFilter = modalFilterType ? modalFilterType.value.toLowerCase() : "all";
+    const statusFilter = modalFilterStatus ? modalFilterStatus.value.toLowerCase() : "all";
+    const folderFilter = modalFilterFolder ? String(modalFilterFolder.value || "all") : "all";
+
+    return allUserItems.filter((item) => {
+      const typeMatch = typeFilter === "all" || (item.typeRaw || "").toLowerCase() === typeFilter;
+      const st = (item.status || "").toLowerCase();
+      let statusMatch = statusFilter === "all";
+      if (!statusMatch) {
+        if (statusFilter === "plan to watch") {
+          statusMatch = st.startsWith("plan to") || st === "planning" || st === "planned";
+        } else if (statusFilter === "watching") {
+          statusMatch = st === "watching" || st === "reading" || st === "listening";
+        } else {
+          statusMatch = st.includes(statusFilter);
+        }
+      }
+      const folderIds = Array.isArray(item.folderIds) ? item.folderIds.map(String) : [];
+      const folderMatch = folderFilter === "all" || folderIds.includes(folderFilter);
+      return typeMatch && statusMatch && folderMatch;
+    });
+  }
+
+  function updatePickerPoolMeta() {
+    if (!pickerPoolMeta) return;
+    const pool = getFilteredPickerPool();
+    const activeFolderChip = document.querySelector("#folderChips .filter-chip.active");
+    const folderName = activeFolderChip && activeFolderChip.dataset.val !== "all"
+      ? (activeFolderChip.querySelector(".folder-chip-name")?.textContent || activeFolderChip.textContent).trim()
+      : "your library";
+    pickerPoolMeta.textContent = pool.length === 1
+      ? `1 matching title in ${folderName}`
+      : `${pool.length} matching titles in ${folderName}`;
+    pickerPoolMeta.classList.toggle("is-empty", pool.length === 0);
+  }
 
   function openModal() {
     if (pickerModal) {
@@ -39,6 +97,7 @@ document.addEventListener("DOMContentLoaded", () => {
         modalPickResult.innerHTML = "";
       }
       if (pickerCardDeck) pickerCardDeck.classList.remove("is-shuffling");
+      updatePickerPoolMeta();
     }
   }
 
@@ -144,20 +203,13 @@ document.addEventListener("DOMContentLoaded", () => {
         return;
       }
 
-      const typeFilter = modalFilterType ? modalFilterType.value.toLowerCase() : "all";
-      const statusFilter = modalFilterStatus ? modalFilterStatus.value.toLowerCase() : "all";
-
-      const pool = allUserItems.filter((item) => {
-        const typeMatch = typeFilter === "all" || item.typeRaw === typeFilter;
-        const statusMatch = statusFilter === "all" || item.status.includes(statusFilter);
-        return typeMatch && statusMatch;
-      });
+      const pool = getFilteredPickerPool();
 
       if (pool.length === 0) {
         modalPickResult.innerHTML = `
           <div class="pick-empty-notice">
-            <p class="pick-empty-text">No matching titles found in your library.</p>
-            <span class="pick-empty-sub">Try changing the format or status filters.</span>
+            <p class="pick-empty-text">No matching titles found.</p>
+            <span class="pick-empty-sub">Try switching the folder, format, or status chips.</span>
           </div>
         `;
         return;
@@ -475,19 +527,17 @@ document.addEventListener("DOMContentLoaded", () => {
       dangoMetaStatus.textContent = fav.status_upper || (fav.status || "COMPLETED").toUpperCase();
     }
     if (dangoMetaEpisodes) {
-      if (fav.rewatches > 0) {
-        dangoMetaEpisodes.textContent = `${fav.rewatches} REWATCH${fav.rewatches > 1 ? "ES" : ""}`;
-      } else {
-        dangoMetaEpisodes.textContent = fav.rewatches_str || "COMPLETED";
-      }
+      dangoMetaEpisodes.textContent = fav.rewatches_str || fav.status_upper || "COMPLETED";
     }
 
     // 8. Meta Line 2: Genres & Rating
     if (dangoGenresText) {
-      dangoGenresText.textContent = (fav.genres || "Action / Adventure").replace(/\s*\/\s*/g, "  /  ") + "  /  ";
+      dangoGenresText.textContent = fav.genres
+        ? fav.genres.replace(/\s*\/\s*/g, "  /  ") + "  /  "
+        : "";
     }
     if (dangoRateVal) {
-      dangoRateVal.textContent = fav.rate ? Number(fav.rate).toFixed(1) : "5.0";
+      dangoRateVal.textContent = fav.rate ? Number(fav.rate).toFixed(1) : "—";
     }
 
     // 9. Synopsis
@@ -495,12 +545,12 @@ document.addEventListener("DOMContentLoaded", () => {
       const words = (fav.description || "").trim().split(/\s+/);
       billboardSynopsis.textContent = words.length > 36
         ? words.slice(0, 36).join(" ") + "…"
-        : (fav.description || "Top rated title from your personal vault.");
+        : (fav.description || "Top rated title from your personal library.");
     }
 
     // 10. Secondary Details Button Link
-    if (billboardDetailsBtn && fav.detail_url) {
-      billboardDetailsBtn.href = fav.detail_url;
+    if (billboardDetailsBtn && safeDetailUrl) {
+      billboardDetailsBtn.href = safeDetailUrl;
     }
   }
 
@@ -639,4 +689,47 @@ document.addEventListener("DOMContentLoaded", () => {
 
     startAutoplay();
   }
+
+  // Quick-add suggested titles on dashboard
+  document.querySelectorAll(".js-suggest-add-btn").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      if (btn.disabled) return;
+      btn.disabled = true;
+      const origText = btn.textContent;
+      btn.textContent = "Adding…";
+      try {
+        const formData = new FormData();
+        formData.append("external_id", btn.dataset.externalId || "");
+        formData.append("media_type", btn.dataset.mediaType || "anime");
+        formData.append("media_title", btn.dataset.title || "");
+        formData.append("media_description", btn.dataset.description || "");
+        formData.append("media_image", btn.dataset.image || "");
+        formData.append("media_rate", btn.dataset.rate || "");
+        formData.append("format", "json");
+        const genres = (btn.dataset.genres || "").split(",").map((g) => g.trim()).filter(Boolean);
+        genres.forEach((g) => formData.append("genre", g));
+
+        const csrfCookie = (document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/) || [])[1] || "";
+        const res = await fetch(btn.dataset.saveUrl || "/library/save/", {
+          method: "POST",
+          headers: {
+            "X-CSRFToken": decodeURIComponent(csrfCookie),
+            "X-Requested-With": "XMLHttpRequest",
+          },
+          body: formData,
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.success) {
+          btn.textContent = "Added ✓";
+          btn.classList.add("is-added");
+        } else {
+          btn.disabled = false;
+          btn.textContent = origText;
+        }
+      } catch (_err) {
+        btn.disabled = false;
+        btn.textContent = origText;
+      }
+    });
+  });
 });

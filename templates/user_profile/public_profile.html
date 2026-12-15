@@ -1,0 +1,121 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ profile_display_name }} (@{{ profile_user.username }}) — renote</title>
+  {% if not profile_is_public %}
+    {% include 'shared/seo_meta.html' with meta_title=profile_display_name|add:" — renote" meta_description="Private profile on renote." noindex=True %}
+  {% else %}
+    {% include 'shared/seo_meta.html' with meta_title=profile_display_name|add:" (@"|add:profile_user.username|add:") — renote" meta_description=profile_obj.bio|default:"Public media profile and shared collections on renote." %}
+  {% endif %}
+  <link rel="icon" type="image/png" href="{% static 'images/renote_lotus_tab.png' %}?v=3">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:ital,wght@0,300..800;1,300..800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'css/shared/base.css' %}?v=3.0.25">
+  <link rel="stylesheet" href="{% static 'css/library/library.css' %}?v=3.0.25">
+  <link rel="stylesheet" href="{% static 'css/user_profile/profile.css' %}?v=3.0.25">
+</head>
+<body class="profile-body-flat guest-view-page">
+
+{% include 'shared/guest_header.html' %}
+
+{% if not profile_is_public and not is_owner %}
+  <section class="prof-hero-band">
+    <div class="prof-hero-dots" aria-hidden="true"></div>
+    <div class="prof-hero-inner">
+      <h1 style="margin:0 0 10px; font-family: var(--font-display); font-size: 1.9rem; color: #fff;">This profile is private</h1>
+      <p class="prof-bio" style="margin-bottom: 22px;">@{{ profile_user.username }} has set their public profile to private. Ask them for a direct unlisted folder link if they shared a collection with you.</p>
+      <div>
+        <a href="{% url 'login:login' %}" class="prof-btn prof-btn-primary">Sign in to renote</a>
+      </div>
+    </div>
+  </section>
+{% else %}
+  <!-- Full-Bleed Black Hero Backdrop Band -->
+  <section class="prof-hero-band">
+    <div class="prof-hero-dots" aria-hidden="true"></div>
+    <div class="prof-hero-inner">
+      <header class="prof-header">
+        <div class="prof-header-left">
+          <div class="prof-avatar-squircle">
+            <img src="{% static 'images/avatars/' %}{{ profile_avatar }}"
+                 alt="{{ profile_display_name }}"
+                 onerror="this.onerror=null; this.src='{% static 'images/avatars/202156.png' %}';">
+          </div>
+          <div class="prof-identity">
+            <div class="prof-name-row">
+              <h1>{{ profile_display_name }}</h1>
+              <span class="prof-handle">@{{ profile_user.username }}</span>
+              {% if not profile_is_public %}
+                <span class="prof-vis-label vis-private" style="font-size:0.78rem; padding:3px 9px; border-radius:7px; background:#161520; border:1px solid rgba(255,255,255,0.1);">Private Preview (Owner Only)</span>
+              {% endif %}
+            </div>
+            <p class="prof-joined">Public Profile · {{ public_folders|length }} public collection{{ public_folders|length|pluralize }}</p>
+            {% if profile_obj.bio %}
+              <p class="prof-bio">{{ profile_obj.bio }}</p>
+            {% endif %}
+          </div>
+        </div>
+
+        <div class="prof-header-actions">
+          <a href="{% url 'public_profile_qr' profile_user.username %}?download=1"
+             class="prof-btn prof-btn-ghost"
+             download="renote-{{ profile_user.username }}-qr.png">
+            Download QR
+          </a>
+        </div>
+      </header>
+    </div>
+  </section>
+
+  <main class="prof-shell">
+
+    <!-- Public Collections -->
+    <section class="prof-section">
+      <div class="prof-section-head">
+        <h2>Public Collections</h2>
+      </div>
+      {% if public_folders %}
+        <div class="prof-collections-grid">
+          {% for folder in public_folders %}
+            <a href="{% url 'shared_folder' folder.share_token %}" class="prof-collection-tile">
+              <div class="prof-collection-cover">
+                {% if folder.preview_items %}
+                  <div class="prof-thumb-mosaic count-{{ folder.preview_items|slice:':4'|length }}">
+                    {% for item in folder.preview_items|slice:":4" %}
+                      {% if item.safe_image %}
+                        <img src="{{ item.safe_image }}" alt="{{ item.library_log.media.media_title }}" loading="lazy" onerror="this.onerror=null; this.src='{% static 'images/hero_character_purple.jpg' %}';">
+                      {% else %}
+                        <div class="prof-thumb-empty">★</div>
+                      {% endif %}
+                    {% endfor %}
+                  </div>
+                {% else %}
+                  <div class="prof-thumb-empty-box">Empty</div>
+                {% endif %}
+              </div>
+              <div class="prof-collection-info">
+                <h3 class="prof-collection-title">
+                  {{ folder.name }}
+                </h3>
+                <div class="prof-collection-meta">
+                  <span class="prof-vis-label vis-public">Public</span>
+                  <span class="prof-meta-sep" aria-hidden="true">·</span>
+                  <span class="prof-collection-count">{{ folder.public_item_count }} title{{ folder.public_item_count|pluralize }}</span>
+                </div>
+              </div>
+            </a>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="prof-empty-note">No public collections shared yet.</p>
+      {% endif %}
+    </section>
+  </main>
+{% endif %}
+
+</body>
+</html>
