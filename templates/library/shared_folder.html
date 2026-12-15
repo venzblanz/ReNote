@@ -1,0 +1,132 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ folder.name }} by @{{ owner_username }} — renote</title>
+  {% if folder.visibility == 'unlisted' %}
+    {% include 'shared/seo_meta.html' with meta_title=folder.name|add:" by @"|add:owner_username|add:" — renote" meta_description=folder.description|default:"Shared media collection on renote." noindex=True %}
+  {% else %}
+    {% include 'shared/seo_meta.html' with meta_title=folder.name|add:" by @"|add:owner_username|add:" — renote" meta_description=folder.description|default:"Shared media collection on renote." %}
+  {% endif %}
+  <link rel="icon" type="image/png" href="{% static 'images/renote_lotus_tab.png' %}?v=3">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:ital,wght@0,300..800;1,300..800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'css/shared/base.css' %}?v=3.0.22">
+  <link rel="stylesheet" href="{% static 'css/library/library.css' %}?v=3.0.22">
+  <link rel="stylesheet" href="{% static 'css/user_profile/profile.css' %}?v=3.0.22">
+</head>
+<body class="profile-body-flat guest-view-page">
+
+{% include 'shared/guest_header.html' %}
+
+<main class="prof-shell">
+  <header class="prof-header">
+    <div class="prof-identity">
+      <div class="prof-name-row">
+        <h1>{{ folder.name }}</h1>
+      </div>
+      <p class="prof-joined" style="margin-bottom: 10px;">
+        <span class="prof-vis-label vis-{{ folder.visibility }}">{{ folder.visibility|title }}</span>
+        · Shared by <a href="{{ owner_public_url }}" style="color:#DDD6FE; text-decoration:none; font-weight:600;">@{{ owner_username }}</a>
+        · {{ items|length }} title{{ items|length|pluralize }}
+      </p>
+      {% if folder.description %}
+        <p class="prof-bio">{{ folder.description }}</p>
+      {% endif %}
+    </div>
+    <div class="prof-header-actions">
+      <a href="{{ owner_public_url }}" class="prof-btn prof-btn-ghost">View Profile</a>
+      <details class="guest-export-menu" id="guestExportMenu">
+        <summary class="prof-btn prof-btn-ghost" aria-haspopup="menu">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="7 10 12 15 17 10"/>
+            <line x1="12" y1="15" x2="12" y2="3"/>
+          </svg>
+          <span>Export List</span>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="6 9 12 15 18 9"/>
+          </svg>
+        </summary>
+        <div class="guest-export-dropdown" role="menu">
+          <a href="{{ export_base_url }}?fmt=csv" class="guest-export-option" role="menuitem">
+            <span>Spreadsheet</span>
+            <span class="guest-export-ext">.CSV</span>
+          </a>
+          <a href="{{ export_base_url }}?fmt=md" class="guest-export-option" role="menuitem">
+            <span>Markdown</span>
+            <span class="guest-export-ext">.MD</span>
+          </a>
+          <a href="{{ export_base_url }}?fmt=txt" class="guest-export-option" role="menuitem">
+            <span>Plain Notes</span>
+            <span class="guest-export-ext">.TXT</span>
+          </a>
+          <a href="{{ export_base_url }}?fmt=json" class="guest-export-option" role="menuitem">
+            <span>JSON Archive</span>
+            <span class="guest-export-ext">.JSON</span>
+          </a>
+        </div>
+      </details>
+      <a href="{{ qr_png_url }}?download=1" class="prof-btn prof-btn-primary" download="renote-folder-{{ folder.id }}-qr.png">Download Folder QR</a>
+    </div>
+  </header>
+
+  {% if items %}
+    <section class="prof-section">
+      <div class="library-grid">
+        {% for fi in items %}
+          <div class="media-card">
+            <div class="cover">
+              {% if fi.safe_image %}
+                <img src="{{ fi.safe_image }}" alt="{{ fi.library_log.media.media_title }}" loading="lazy" decoding="async" onerror="this.onerror=null; this.src='{% static 'images/hero_character_purple.jpg' %}';">
+              {% else %}
+                <div class="cover-placeholder">{{ fi.library_log.media.media_title }}</div>
+              {% endif %}
+              <span class="type-badge">{{ fi.library_log.media.media_type|title }}</span>
+            </div>
+            <div class="card-body">
+              <h3 class="card-title">{{ fi.library_log.media.media_title }}</h3>
+              <span class="status-pill status-{{ fi.library_log.status|slugify }}">{{ fi.library_log.status|title }}</span>
+              <div class="card-meta">
+                {% if fi.library_log.personal_rate %}
+                  <span class="stars">★ {{ fi.library_log.personal_rate }}/5</span>
+                {% else %}
+                  <span class="stars unrated">Unrated</span>
+                {% endif %}
+              </div>
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    </section>
+  {% else %}
+    <p class="prof-empty-note">This shared folder currently has no public titles.</p>
+  {% endif %}
+</main>
+
+<script>
+(function () {
+  var menu = document.getElementById('guestExportMenu');
+  if (!menu) return;
+  document.addEventListener('click', function (e) {
+    if (menu.open && !menu.contains(e.target)) {
+      menu.open = false;
+    }
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && menu.open) {
+      menu.open = false;
+    }
+  });
+  menu.querySelectorAll('.guest-export-option').forEach(function (link) {
+    link.addEventListener('click', function () {
+      menu.open = false;
+    });
+  });
+})();
+</script>
+</body>
+</html>

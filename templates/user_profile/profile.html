@@ -4,199 +4,181 @@
 <head>
   <link rel="icon" type="image/png" href="{% static 'images/renote_lotus_tab.png' %}?v=3">
   <link rel="apple-touch-icon" href="{% static 'images/renote_lotus_tab.png' %}?v=3">
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>renote - {{ user.username }}'s profile</title>
-{% include 'shared/seo_meta.html' with meta_title=user.username|add:" - Profile - renote" noindex=True %}
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:ital,wght@0,300..800;1,300..800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{% static 'css/shared/base.css' %}">
-<link rel="stylesheet" href="{% static 'css/library/folders.css' %}">
-<link rel="stylesheet" href="{% static 'css/user_profile/profile.css' %}">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ profile.profile_name|default:user.username }} — renote</title>
+  {% include 'shared/seo_meta.html' with meta_title=profile.profile_name|default:user.username|add:" - Profile - renote" noindex=True %}
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:ital,wght@0,300..800;1,300..800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'css/shared/base.css' %}?v=3.0.22">
+  <link rel="stylesheet" href="{% static 'css/user_profile/profile.css' %}?v=3.0.22">
 </head>
-<body>
+<body class="profile-body-flat">
 
 {% include 'shared/dash_header.html' with active_nav='profile' %}
 
-<header class="profile-header">
-  <div class="profile-banner"></div>
-  <div class="profile-header-content">
-    <div class="profile-story-ring-lg">
-      <img src="{% static 'images/avatars/' %}{{ user_avatar }}" alt="{{ user.username }}" class="profile-avatar-lg" id="profileAvatarLg" onerror="this.onerror=null; this.src='{% static 'images/avatars/202156.png' %}';">
-    </div>
-    <div class="profile-identity">
-      <h1>{{ profile.profile_name|default:user.username }}</h1>
-      <p class="profile-handle">@{{ user.username }} · Joined {{ user.date_created|date:"M Y"|default:"Recently" }}</p>
-      <p class="profile-bio">{{ profile.bio|default:"No bio yet - tell other readers and watchers what you're into." }}</p>
-      <div class="profile-meta-counters">
-        <div class="counter-item">
-          <span class="counter-number">{{ total_titles }}</span>
-          <span class="counter-name">titles</span>
+<!-- Full-Bleed Black Hero Backdrop Band (Avatar, Name, @username, Bio — matching Dashboard Hero) -->
+<section class="prof-hero-band">
+  <div class="prof-hero-dots" aria-hidden="true"></div>
+  <div class="prof-hero-inner">
+    {% if messages %}
+      <div class="prof-messages">
+        {% for message in messages %}
+          <p class="flash-message {{ message.tags }}">{{ message }}</p>
+        {% endfor %}
+      </div>
+    {% endif %}
+
+    <header class="prof-header">
+      <div class="prof-header-left">
+        <div class="prof-avatar-squircle">
+          <img src="{% static 'images/avatars/' %}{{ user_avatar }}"
+               alt="{{ profile.profile_name|default:user.username }}"
+               id="profileAvatarLg"
+               onerror="this.onerror=null; this.src='{% static 'images/avatars/202156.png' %}';">
         </div>
-        <div class="counter-item">
-          <span class="counter-number">{{ anime_count }}</span>
-          <span class="counter-name">anime</span>
-        </div>
-        <div class="counter-item">
-          <span class="counter-number">{{ manga_count }}</span>
-          <span class="counter-name">manga</span>
-        </div>
-        <div class="counter-item">
-          <span class="counter-number">{{ total_rewatches }}</span>
-          <span class="counter-name">rewatches</span>
+        <div class="prof-identity">
+          <div class="prof-name-row">
+            <h1>{{ profile.profile_name|default:user.username }}</h1>
+            <span class="prof-handle">@{{ user.username }}</span>
+          </div>
+          <p class="prof-joined">Joined {{ user.date_created|date:"F Y"|default:"Recently" }}</p>
+          <p class="prof-bio">{{ profile.bio|default:"No bio yet — tell others what you watch, read, and listen to." }}</p>
         </div>
       </div>
-    </div>
-    <a href="{% url 'user_settings:settings' %}#profile" class="btn-auth btn-edit-profile">Edit profile</a>
+
+      <div class="prof-header-actions">
+        <button type="button" class="prof-btn prof-btn-ghost" id="openShareQrBtn">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+            <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+            <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+            <path d="M14 14h3v3h-3zM20 14v3h-3M14 20h6"></path>
+          </svg>
+          <span>Share Profile</span>
+        </button>
+        <a href="{% url 'user_settings:settings' %}#profile" class="prof-btn prof-btn-primary">Edit Profile</a>
+      </div>
+    </header>
   </div>
-</header>
-{% if messages %}
-  <div class="profile-messages-wrap">
-    {% for message in messages %}
-      <p class="flash-message">{{ message }}</p>
-    {% endfor %}
-  </div>
-{% endif %}
-<div class="layout profile-layout">
-  <div class="profile-main-col">
-    <div class="stats-row" id="statsRow">
-      <div class="stat-card">
-        <div class="stat-value">{{ total_titles }}</div>
-        <div class="stat-label">Total Titles</div>
+</section>
+
+<main class="prof-shell">
+
+  <!-- Collections Section (Open on Canvas — Larger Clean Collection Tiles) -->
+  <section class="prof-section">
+    <div class="prof-section-head">
+      <div class="prof-section-head-left">
+        <h2>Collections</h2>
+        {% if profile_folders %}
+          <div class="prof-vis-tabs" id="profileFolderVisFilters" role="group" aria-label="Filter collections by visibility">
+            <button type="button" class="prof-vis-tab active" data-vis="all">All</button>
+            <button type="button" class="prof-vis-tab" data-vis="public">Public</button>
+            <button type="button" class="prof-vis-tab" data-vis="unlisted">Unlisted</button>
+            <button type="button" class="prof-vis-tab" data-vis="private">Private</button>
+          </div>
+        {% endif %}
       </div>
-      <div class="stat-card">
-        <div class="stat-value">{{ anime_count }}</div>
-        <div class="stat-label">Anime Logged</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-value">{{ manga_count }}</div>
-        <div class="stat-label">Manga Logged</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-value">{{ movie_count }}</div>
-        <div class="stat-label">Movies Logged</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-value">{{ total_rewatches }}</div>
-        <div class="stat-label">Total Rewatches</div>
-      </div>
-      <div class="stat-card highlight-stat">
-        <div class="stat-value fav-genre-val">{{ favorite_genre }}</div>
-        <div class="stat-label">Favorite Genre (Top Pick)</div>
-      </div>
+      <a href="{% url 'library:folder_list' %}" class="prof-link-muted">Manage Folders →</a>
     </div>
-    <div class="favorites-section">
-      <div class="section-header-row">
-        <div>
-          <h2 class="section-title">Collections</h2>
-          <p class="section-subtitle">Featured collections and favorite titles in your sanctuary</p>
-        </div>
-        <a href="{% url 'library:folder_list' %}" class="view-all-link">View All Folders →</a>
-      </div>
-      {% if favorites_folder %}
-        <div class="profile-folders-grid">
-          <div class="folder-card folder-card-favorites" data-folder-id="{{ favorites_folder.id }}">
-            <a href="{% url 'library:folder_detail' favorites_folder.id %}" class="folder-card-preview" title="Open {{ favorites_folder.name }}">
-              {% if favorites_folder.preview_items %}
-                <div class="folder-preview-collage count-{{ favorites_folder.preview_items|slice:':4'|length }}">
-                  {% for item in favorites_folder.preview_items|slice:":4" %}
-                    <div class="folder-preview-thumb">
-                      {% if item.library_log.media.media_image %}
-                        <img src="{{ item.library_log.media.media_image }}" alt="{{ item.library_log.media.media_title }}" loading="lazy" onerror="this.onerror=null; this.src='{% static 'images/hero_character_purple.jpg' %}';">
-                      {% else %}
-                        <div class="preview-placeholder">★</div>
-                      {% endif %}
-                    </div>
+
+    {% if profile_folders %}
+      <div class="prof-collections-grid" id="profileFoldersGrid">
+        {% for folder in profile_folders %}
+          <a href="{% url 'library:folder_detail' folder.id %}"
+             class="prof-collection-tile prof-folder-card"
+             data-folder-id="{{ folder.id }}"
+             data-visibility="{{ folder.visibility|default:'private' }}">
+            <div class="prof-collection-cover">
+              {% if folder.preview_items %}
+                <div class="prof-thumb-mosaic count-{{ folder.preview_items|slice:':4'|length }}">
+                  {% for item in folder.preview_items|slice:":4" %}
+                    {% if item.safe_image %}
+                      <img src="{{ item.safe_image }}" alt="{{ item.library_log.media.media_title }}" loading="lazy" onerror="this.onerror=null; this.src='{% static 'images/hero_character_purple.jpg' %}';">
+                    {% else %}
+                      <div class="prof-thumb-empty">★</div>
+                    {% endif %}
                   {% endfor %}
                 </div>
               {% else %}
-                <div class="folder-empty-preview favorites-empty-preview">
-                  <div class="folder-empty-glyph">
-                    <svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor">
-                      <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/>
-                    </svg>
-                  </div>
-                  <span class="empty-folder-text">No Favorites Yet</span>
-                </div>
+                <div class="prof-thumb-empty-box">Empty</div>
               {% endif %}
-              <span class="folder-count-badge">
-                {{ favorites_count }} title{{ favorites_count|pluralize }}
-              </span>
-            </a>
-
-            <div class="folder-card-body">
-              <h2 class="folder-card-title">
-                <a href="{% url 'library:folder_detail' favorites_folder.id %}" class="folder-title-link">
-                  ★ {{ favorites_folder.name }}
-                </a>
-              </h2>
-              <p class="folder-card-desc">{{ favorites_folder.description|default:"Your favorited anime, manga, and movies." }}</p>
             </div>
-          </div>
-        </div>
-      {% else %}
-        <div class="profile-empty-panel">
-          <p>No collections yet. Open your library to organize your titles into folders!</p>
-          <a href="{% url 'library:folder_list' %}" class="btn-auth btn-sm">Explore Folders</a>
-        </div>
-      {% endif %}
+
+            <div class="prof-collection-info">
+              <h3 class="prof-collection-title">
+                {{ folder.name }}
+              </h3>
+              <div class="prof-collection-meta">
+                <span class="prof-vis-label vis-{{ folder.visibility|default:'private' }}">{{ folder.visibility|default:'private'|title }}</span>
+                <span class="prof-meta-sep" aria-hidden="true">·</span>
+                <span class="prof-collection-count">{{ folder.item_count }} title{{ folder.item_count|pluralize }}</span>
+              </div>
+            </div>
+          </a>
+        {% endfor %}
+      </div>
+      <p class="prof-empty-note" id="profileFoldersEmptyFilter" style="display:none;">No collections match this visibility filter.</p>
+    {% else %}
+      <p class="prof-empty-note">No collections yet. <a href="{% url 'library:folder_list' %}">Create your first folder</a>.</p>
+    {% endif %}
+  </section>
+
+  <!-- Open-Canvas Recent Activity (Full Width, Zero Nested Cards) -->
+  <section class="prof-section prof-section-clean">
+    <div class="prof-section-head">
+      <h2>Recent Activity</h2>
+      <a href="{% url 'library:list' %}" class="prof-link-muted">Full Library →</a>
+    </div>
+    {% if recent_activity %}
+      <ul class="prof-plain-list">
+        {% for log in recent_activity %}
+          <li class="prof-plain-row">
+            <div class="prof-activity-main">
+              <a href="{% url 'library:detail' log.media.id %}?back=/profile/" class="prof-activity-title">{{ log.media.media_title }}</a>
+              <span class="prof-activity-sub">{{ log.media.media_type|title }} · {{ log.status|title }}</span>
+            </div>
+            <span class="prof-plain-meta">
+              {% if log.personal_rate %}★ {{ log.personal_rate }}/5{% elif log.rewatch_count %}{{ log.rewatch_count }}×{% else %}{{ log.date_added|date:"M d" }}{% endif %}
+            </span>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="prof-empty-note">No activity yet. <a href="{% url 'library:add' %}">Add your first title</a>.</p>
+    {% endif %}
+  </section>
+</main>
+
+<!-- Share Profile QR Modal -->
+<div class="share-qr-modal-backdrop" id="shareQrModalBackdrop" data-share-endpoint="{% url 'user_profile:share_settings' %}" hidden>
+  <div class="share-qr-dialog" role="dialog" aria-modal="true" aria-labelledby="shareQrModalTitle">
+    <div class="share-qr-head">
+      <h2 id="shareQrModalTitle">Share Your Profile</h2>
+      <button type="button" class="prof-modal-close" id="closeShareQrBtn" aria-label="Close">×</button>
+    </div>
+    <div class="share-qr-toggle-row">
+      <span id="shareProfileStatusText">
+        {% if profile_is_public %}Public profile enabled — anyone with the QR or link can view your public folders.{% else %}Public profile disabled — only you can preview this page.{% endif %}
+      </span>
+      <input type="checkbox" id="publicProfileToggle" {% if profile_is_public %}checked{% endif %} aria-label="Make profile public">
+    </div>
+    <div class="share-qr-preview-wrap">
+      <img src="{% url 'user_profile:qr_png' %}?v=3" alt="Profile Share QR Card" class="share-qr-preview-img" loading="lazy">
+    </div>
+    <div class="share-qr-link-row">
+      <input type="text" readonly id="shareProfileUrlInput" class="share-qr-link-input" value="{{ share_profile_url }}" aria-label="Public profile link">
+      <button type="button" class="prof-btn prof-btn-ghost" id="copyShareUrlBtn">Copy Link</button>
+    </div>
+    <div class="share-qr-footer">
+      <a href="{{ share_profile_url }}" target="_blank" rel="noopener" class="prof-btn prof-btn-ghost">Preview Public Page</a>
+      <a href="{% url 'user_profile:qr_png' %}?download=1" class="prof-btn prof-btn-primary" download="renote-{{ request.user.username }}-qr.png">Download QR Card</a>
     </div>
   </div>
-
-  <aside class="sidebar profile-sidebar">
-    <div class="panel">
-      <h2 class="section-title">Top Genres</h2>
-      {% if top_genres %}
-        <div class="genre-tags">
-          {% for g in top_genres %}
-            <span class="genre-tag">
-              <span class="genre-tag-name">{{ g.name }}</span>
-              <span class="genre-tag-badge">{{ g.count }}</span>
-            </span>
-          {% endfor %}
-        </div>
-      {% else %}
-        <p class="empty-subtext">No genres logged yet. Start adding titles to see your taste profile!</p>
-      {% endif %}
-    </div>
-    <div class="panel">
-      <h2 class="section-title">Recent Activity</h2>
-      {% if recent_activity %}
-        <ol class="leaderboard profile-activity-list">
-          {% for log in recent_activity %}
-            <li>
-              <span class="lb-rank">{{ forloop.counter }}.</span>
-              <div class="lb-title">
-                <a href="{% url 'library:detail' log.media.id %}" class="lb-title-link">{{ log.media.media_title }}</a>
-                <span class="lb-subtitle">{{ log.media.media_type|title }} • <span class="status-inline status-{{ log.status|slugify }}">{{ log.status|title }}</span></span>
-              </div>
-              {% if log.rewatch_count %}
-                <span class="lb-count">{{ log.rewatch_count }} rewatch{{ log.rewatch_count|pluralize }}</span>
-              {% elif log.personal_rate %}
-                <span class="lb-count">★ {{ log.personal_rate }}/5</span>
-              {% else %}
-                <span class="lb-count lb-date">{{ log.date_added|date:"M d" }}</span>
-              {% endif %}
-            </li>
-          {% endfor %}
-        </ol>
-      {% else %}
-        <p class="empty-subtext">No activity yet. <a href="{% url 'library:add' %}">Add your first title</a> to begin logging.</p>
-      {% endif %}
-    </div>
-
-  </aside>
 </div>
 
-<footer>
-  <a href="{% url 'home:home' %}">Dashboard</a>
-  <a href="{% url 'library:list' %}">My Library</a>
-  <a href="{% url 'user_settings:settings' %}">Settings</a>
-</footer>
-
-<script src="{% static 'js/user_profile/profile.js' %}"></script>
-
+<script src="{% static 'js/user_profile/profile.js' %}?v=3.0.22"></script>
 {% include 'shared/mobile_nav.html' with active_nav='profile' %}
 
 </body>

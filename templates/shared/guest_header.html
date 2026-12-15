@@ -1,0 +1,18 @@
+{% load static %}
+<header class="dash-header" id="guestHeader">
+  <div class="dash-header-inner">
+    <div class="header-left">
+      <a href="{% url 'login:login' %}" class="dash-brand-block" title="renote">
+        <div class="brand-logo-wrap">
+          <img src="{% static 'images/renote_lotus_mascot_peeking.png' %}" alt="renote" class="brand-mascot-peeking" width="66" height="56" decoding="async">
+        </div>
+        <span class="brand-name">renote</span>
+      </a>
+      <span class="guest-header-badge">Guest View</span>
+    </div>
+    <div class="header-right">
+      <a href="{% url 'login:login' %}" class="btn-ghost-sm">Sign In</a>
+      <a href="{% url 'register:register' %}" class="btn-primary-sm">Join renote</a>
+    </div>
+  </div>
+</header>
