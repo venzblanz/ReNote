@@ -292,7 +292,15 @@ def auth_me_view(request):
 # ---------------------------------------------------------------------------
 # Local-First Delta Sync (Push Offline Mutations + Pull Changes Since Timestamp)
 # ---------------------------------------------------------------------------
-def _apply_mutation(user: User, token_obj: MobileAuthToken, mut: dict, id_map: dict) -> dict:
+def _apply_mutation(
+    user: User,
+    token_obj: MobileAuthToken,
+    mut: dict,
+    id_map: dict,
+    *,
+    logs_cache: dict | None = None,
+    fav_folders_cache: dict | None = None,
+) -> dict:
     op = (mut.get('op') or '').strip()
     payload = mut.get('payload') or {}
     client_mut_id = mut.get('id')
@@ -315,10 +323,16 @@ def _apply_mutation(user: User, token_obj: MobileAuthToken, mut: dict, id_map: d
         media_id = resolve_id('media', payload.get('media_id'))
         log = None
         if log_id:
-            log = UserLibraryLog.objects.filter(pk=log_id, user=user).first()
+            if logs_cache is not None and log_id in logs_cache:
+                log = logs_cache[log_id]
+            else:
+                log = UserLibraryLog.objects.filter(pk=log_id, user=user).first()
+                if log and logs_cache is not None:
+                    logs_cache[log.pk] = log
         elif media_id:
             log = UserLibraryLog.objects.filter(user=user, media_id=media_id).first()
 
+        created_new_log = False
         if log is None:
             # Resolve or create Media from catalog payload if provided
             media = Media.objects.filter(pk=media_id).first() if media_id else None
@@ -356,7 +370,7 @@ def _apply_mutation(user: User, token_obj: MobileAuthToken, mut: dict, id_map: d
             if status_val not in VALID_STATUSES:
                 status_val = _default_status_for_type(media.media_type)
 
-            log, _ = UserLibraryLog.objects.get_or_create(
+            log, created_new_log = UserLibraryLog.objects.get_or_create(
                 user=user,
                 media=media,
                 defaults={
@@ -369,6 +383,8 @@ def _apply_mutation(user: User, token_obj: MobileAuthToken, mut: dict, id_map: d
                     'is_deleted': False,
                 },
             )
+            if logs_cache is not None:
+                logs_cache[log.pk] = log
             if payload.get('client_log_id'):
                 id_map[f"log:{payload['client_log_id']}"] = log.pk
             if payload.get('client_media_id'):
@@ -379,45 +395,58 @@ def _apply_mutation(user: User, token_obj: MobileAuthToken, mut: dict, id_map: d
             if client_updated_at and log.updated_at and client_updated_at < log.updated_at:
                 return {'id': client_mut_id, 'status': 'skipped_stale', 'server_id': log.pk}
 
+            changed_fields = ['is_deleted', 'updated_at']
             if 'status' in payload and payload['status'] in VALID_STATUSES:
                 log.status = payload['status']
+                changed_fields.append('status')
             if 'personal_rate' in payload:
                 pr = payload['personal_rate']
                 log.personal_rate = int(pr) if pr in (1, 2, 3, 4, 5) else None
+                changed_fields.append('personal_rate')
             if 'rewatch_count' in payload:
                 try:
                     log.rewatch_count = max(0, min(999, int(payload['rewatch_count'])))
+                    changed_fields.append('rewatch_count')
                 except (TypeError, ValueError):
                     pass
             if 'media_note' in payload:
                 log.media_note = str(payload['media_note'] or '')[:4000]
+                changed_fields.append('media_note')
             if 'is_favorite' in payload:
                 log.is_favorite = bool(payload['is_favorite'])
+                changed_fields.append('is_favorite')
             if 'is_secret' in payload:
                 target_secret = bool(payload['is_secret'])
                 if target_secret and not incognito_ok:
                     return {'id': client_mut_id, 'status': 'error', 'error': 'Incognito mode locked'}
                 log.is_secret = target_secret
+                changed_fields.append('is_secret')
             log.is_deleted = False
-            log.save()
+            log.save(update_fields=changed_fields)
 
-        # Keep Favorites / Secret Favorites folder in sync with is_favorite
-        fav_name = 'Secret Favorites' if log.is_secret else 'Favorites'
-        fav_folder, _ = LibraryFolder.objects.get_or_create(
-            user=user,
-            name=fav_name,
-            is_secret=log.is_secret,
-            is_deleted=False,
-            defaults={'visibility': LibraryFolder.VISIBILITY_PRIVATE},
-        )
-        if log.is_favorite:
-            FolderItem.objects.update_or_create(
-                folder=fav_folder,
-                library_log=log,
-                defaults={'is_deleted': False},
-            )
-        else:
-            FolderItem.objects.filter(folder=fav_folder, library_log=log).delete()
+        # Only touch Favorites / Secret Favorites folder when favorite or secret status actually changed
+        if ('is_favorite' in payload) or ('is_secret' in payload) or (created_new_log and log.is_favorite):
+            fav_key = bool(log.is_secret)
+            fav_folder = fav_folders_cache.get(fav_key) if fav_folders_cache is not None else None
+            if fav_folder is None:
+                fav_name = 'Secret Favorites' if fav_key else 'Favorites'
+                fav_folder, _ = LibraryFolder.objects.get_or_create(
+                    user=user,
+                    name=fav_name,
+                    is_secret=fav_key,
+                    is_deleted=False,
+                    defaults={'visibility': LibraryFolder.VISIBILITY_PRIVATE},
+                )
+                if fav_folders_cache is not None:
+                    fav_folders_cache[fav_key] = fav_folder
+            if log.is_favorite:
+                FolderItem.objects.update_or_create(
+                    folder=fav_folder,
+                    library_log=log,
+                    defaults={'is_deleted': False},
+                )
+            else:
+                FolderItem.objects.filter(folder=fav_folder, library_log=log).delete()
 
         return {'id': client_mut_id, 'status': 'ok', 'server_id': log.pk, 'media_id': log.media_id}
 
@@ -552,23 +581,74 @@ def delta_sync_view(request):
     if data is None:
         return JsonResponse({'error': 'Invalid JSON payload.'}, status=400)
 
-    profile, settings_obj = _ensure_user_scaffolding(user)
     last_synced_raw = data.get('last_synced_at')
     last_synced_at = parse_datetime(last_synced_raw) if last_synced_raw else None
     mutations = data.get('mutations') or []
     if not isinstance(mutations, list):
         return JsonResponse({'error': 'mutations must be a list.'}, status=400)
 
+    if last_synced_at is None:
+        profile, settings_obj = _ensure_user_scaffolding(user)
+    else:
+        profile = Profile.objects.filter(user=user).first()
+        settings_obj = UserSettings.objects.filter(user=user).first()
+        if not profile or not settings_obj:
+            profile, settings_obj = _ensure_user_scaffolding(user)
+    profile.user = user
+
     id_map = {}
     mutation_results = []
-    with transaction.atomic():
-        for mut in mutations[:250]:
-            if isinstance(mut, dict):
-                mutation_results.append(_apply_mutation(user, token_obj, mut, id_map))
+    touched_profile = False
+    touched_settings = False
+    batch_muts = [m for m in mutations[:250] if isinstance(m, dict)]
 
-    # Reload profile/settings after mutations
-    profile.refresh_from_db()
-    settings_obj.refresh_from_db()
+    if batch_muts:
+        # Preload referenced positive log_ids in ONE SQL query instead of N round trips
+        preload_log_ids = {
+            int(m['payload']['log_id'])
+            for m in batch_muts
+            if m.get('op') == 'upsert_log'
+            and isinstance(m.get('payload'), dict)
+            and isinstance(m['payload'].get('log_id'), int)
+            and m['payload']['log_id'] > 0
+        }
+        logs_cache = (
+            {l.pk: l for l in UserLibraryLog.objects.filter(user=user, pk__in=preload_log_ids)}
+            if preload_log_ids
+            else {}
+        )
+        fav_folders_cache = {}
+        with transaction.atomic():
+            for mut in batch_muts:
+                op_name = (mut.get('op') or '').strip()
+                if op_name == 'update_profile':
+                    touched_profile = True
+                elif op_name == 'update_settings':
+                    touched_settings = True
+                try:
+                    mutation_results.append(
+                        _apply_mutation(
+                            user,
+                            token_obj,
+                            mut,
+                            id_map,
+                            logs_cache=logs_cache,
+                            fav_folders_cache=fav_folders_cache,
+                        )
+                    )
+                except Exception as exc:
+                    logger.warning('Mobile sync mutation %s (%s) failed: %s', mut.get('id'), op_name, exc)
+                    mutation_results.append({
+                        'id': mut.get('id'),
+                        'status': 'error',
+                        'error': 'Unable to apply mutation.',
+                    })
+
+    if touched_profile:
+        profile.refresh_from_db()
+        profile.user = user
+    if touched_settings:
+        settings_obj.refresh_from_db()
     incognito_unlocked = token_obj.is_incognito_unlocked()
 
     server_now = timezone.now()

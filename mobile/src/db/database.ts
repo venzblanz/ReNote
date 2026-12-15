@@ -13,6 +13,14 @@ import {
 const DB_NAME = 'renote_local_v1.db';
 let dbPromise: Promise<SQLite.SQLiteDatabase> | null = null;
 
+// Serialize all SQLite writes so background tap writes never collide with sync transactions on Android
+let writeQueue: Promise<any> = Promise.resolve();
+function runSerializedWrite<T>(fn: () => Promise<T>): Promise<T> {
+  const next = writeQueue.then(fn, fn);
+  writeQueue = next.catch(() => {});
+  return next;
+}
+
 async function getDb(): Promise<SQLite.SQLiteDatabase> {
   if (!dbPromise) {
     dbPromise = (async () => {
@@ -87,15 +95,17 @@ export async function initDatabase(): Promise<void> {
 }
 
 export async function setKV(key: string, value: any): Promise<void> {
-  const db = await getDb();
-  if (value === null || value === undefined) {
-    await db.runAsync('DELETE FROM kv_store WHERE key = ?', [key]);
-    return;
-  }
-  await db.runAsync(
-    'INSERT OR REPLACE INTO kv_store (key, value) VALUES (?, ?)',
-    [key, JSON.stringify(value)]
-  );
+  return runSerializedWrite(async () => {
+    const db = await getDb();
+    if (value === null || value === undefined) {
+      await db.runAsync('DELETE FROM kv_store WHERE key = ?', [key]);
+      return;
+    }
+    await db.runAsync(
+      'INSERT OR REPLACE INTO kv_store (key, value) VALUES (?, ?)',
+      [key, JSON.stringify(value)]
+    );
+  });
 }
 
 export async function getKV<T>(key: string): Promise<T | null> {
@@ -217,131 +227,194 @@ function safeJsonArray(raw: string): string[] {
 }
 
 export async function upsertMediaLocal(m: MediaItem): Promise<void> {
-  const db = await getDb();
-  await db.runAsync(
-    `INSERT OR REPLACE INTO media
-      (id, external_id, media_type, media_title, media_description, media_image, media_release_date, media_rate, genre_json)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [
-      m.id,
-      m.external_id,
-      m.media_type,
-      m.media_title,
-      m.media_description || '',
-      m.media_image || '',
-      m.media_release_date,
-      m.media_rate,
-      JSON.stringify(m.genre || []),
-    ]
-  );
+  return runSerializedWrite(async () => {
+    const db = await getDb();
+    await db.runAsync(
+      `INSERT OR REPLACE INTO media
+        (id, external_id, media_type, media_title, media_description, media_image, media_release_date, media_rate, genre_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        m.id,
+        m.external_id,
+        m.media_type,
+        m.media_title,
+        m.media_description || '',
+        m.media_image || '',
+        m.media_release_date,
+        m.media_rate,
+        JSON.stringify(m.genre || []),
+      ]
+    );
+  });
 }
 
 export async function upsertLogLocal(l: LibraryLog): Promise<void> {
-  const db = await getDb();
-  await db.runAsync(
-    `INSERT OR REPLACE INTO library_logs
-      (id, media_id, personal_rate, status, rewatch_count, media_note, is_favorite, is_secret, date_added, updated_at, is_deleted)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [
-      l.id,
-      l.media_id,
-      l.personal_rate,
-      l.status,
-      l.rewatch_count || 0,
-      l.media_note || '',
-      l.is_favorite ? 1 : 0,
-      l.is_secret ? 1 : 0,
-      l.date_added,
-      l.updated_at,
-      l.is_deleted ? 1 : 0,
-    ]
-  );
+  return runSerializedWrite(async () => {
+    const db = await getDb();
+    await db.runAsync(
+      `INSERT OR REPLACE INTO library_logs
+        (id, media_id, personal_rate, status, rewatch_count, media_note, is_favorite, is_secret, date_added, updated_at, is_deleted)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        l.id,
+        l.media_id,
+        l.personal_rate,
+        l.status,
+        l.rewatch_count || 0,
+        l.media_note || '',
+        l.is_favorite ? 1 : 0,
+        l.is_secret ? 1 : 0,
+        l.date_added,
+        l.updated_at,
+        l.is_deleted ? 1 : 0,
+      ]
+    );
+  });
 }
 
 export async function deleteLogLocal(logId: number): Promise<void> {
-  const db = await getDb();
-  await db.runAsync('DELETE FROM folder_items WHERE library_log_id = ?', [logId]);
-  await db.runAsync('DELETE FROM library_logs WHERE id = ?', [logId]);
+  return runSerializedWrite(async () => {
+    const db = await getDb();
+    await db.runAsync('DELETE FROM folder_items WHERE library_log_id = ?', [logId]);
+    await db.runAsync('DELETE FROM library_logs WHERE id = ?', [logId]);
+  });
 }
 
 export async function upsertFolderLocal(f: LibraryFolder): Promise<void> {
-  const db = await getDb();
-  await db.runAsync(
-    `INSERT OR REPLACE INTO folders
-      (id, name, description, visibility, share_token, is_secret, created_at, updated_at, is_deleted)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [
-      f.id,
-      f.name,
-      f.description || '',
-      f.visibility || 'private',
-      f.share_token || '',
-      f.is_secret ? 1 : 0,
-      f.created_at,
-      f.updated_at,
-      f.is_deleted ? 1 : 0,
-    ]
-  );
+  return runSerializedWrite(async () => {
+    const db = await getDb();
+    await db.runAsync(
+      `INSERT OR REPLACE INTO folders
+        (id, name, description, visibility, share_token, is_secret, created_at, updated_at, is_deleted)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        f.id,
+        f.name,
+        f.description || '',
+        f.visibility || 'private',
+        f.share_token || '',
+        f.is_secret ? 1 : 0,
+        f.created_at,
+        f.updated_at,
+        f.is_deleted ? 1 : 0,
+      ]
+    );
+  });
 }
 
 export async function deleteFolderLocal(folderId: number): Promise<void> {
-  const db = await getDb();
-  await db.runAsync('DELETE FROM folder_items WHERE folder_id = ?', [folderId]);
-  await db.runAsync('DELETE FROM folders WHERE id = ?', [folderId]);
+  return runSerializedWrite(async () => {
+    const db = await getDb();
+    await db.runAsync('DELETE FROM folder_items WHERE folder_id = ?', [folderId]);
+    await db.runAsync('DELETE FROM folders WHERE id = ?', [folderId]);
+  });
 }
 
 export async function upsertFolderItemLocal(fi: FolderItem): Promise<void> {
-  const db = await getDb();
-  await db.runAsync(
-    `INSERT OR REPLACE INTO folder_items
-      (id, folder_id, library_log_id, added_at, updated_at, is_deleted)
-     VALUES (?, ?, ?, ?, ?, ?)`,
-    [
-      fi.id,
-      fi.folder_id,
-      fi.library_log_id,
-      fi.added_at,
-      fi.updated_at,
-      fi.is_deleted ? 1 : 0,
-    ]
-  );
+  return runSerializedWrite(async () => {
+    const db = await getDb();
+    await db.runAsync(
+      `INSERT OR REPLACE INTO folder_items
+        (id, folder_id, library_log_id, added_at, updated_at, is_deleted)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [
+        fi.id,
+        fi.folder_id,
+        fi.library_log_id,
+        fi.added_at,
+        fi.updated_at,
+        fi.is_deleted ? 1 : 0,
+      ]
+    );
+  });
 }
 
 export async function deleteFolderItemByPairLocal(folderId: number, logId: number): Promise<void> {
-  const db = await getDb();
-  await db.runAsync(
-    'DELETE FROM folder_items WHERE folder_id = ? AND library_log_id = ?',
-    [folderId, logId]
-  );
+  return runSerializedWrite(async () => {
+    const db = await getDb();
+    await db.runAsync(
+      'DELETE FROM folder_items WHERE folder_id = ? AND library_log_id = ?',
+      [folderId, logId]
+    );
+  });
 }
 
-export async function enqueueMutation(mut: PendingMutation): Promise<void> {
-  const db = await getDb();
-  await db.runAsync(
-    `INSERT OR REPLACE INTO pending_mutations (id, op, payload_json, updated_at, created_seq)
-     VALUES (?, ?, ?, ?, ?)`,
-    [mut.id, mut.op, JSON.stringify(mut.payload), mut.updated_at, Date.now()]
-  );
+export async function enqueueMutation(mut: PendingMutation): Promise<number> {
+  return runSerializedWrite(async () => {
+    const db = await getDb();
+    // Coalesce repeated edits to the same log or folder so 6 rapid taps become 1 fast SQL write
+    if (
+      (mut.op === 'upsert_log' && typeof mut.payload?.log_id === 'number' && mut.payload.log_id > 0) ||
+      (mut.op === 'update_folder' && typeof mut.payload?.folder_id === 'number' && mut.payload.folder_id > 0)
+    ) {
+      const targetKey = mut.op === 'upsert_log' ? 'log_id' : 'folder_id';
+      const targetVal = mut.payload[targetKey];
+      const existingRows = await db.getAllAsync<any>(
+        'SELECT id, payload_json FROM pending_mutations WHERE op = ? ORDER BY created_seq DESC',
+        [mut.op]
+      );
+      for (const row of existingRows) {
+        try {
+          const prevPayload = JSON.parse(row.payload_json);
+          if (prevPayload && prevPayload[targetKey] === targetVal) {
+            const merged = { ...prevPayload, ...mut.payload };
+            await db.runAsync(
+              'UPDATE pending_mutations SET payload_json = ?, updated_at = ? WHERE id = ?',
+              [JSON.stringify(merged), mut.updated_at, row.id]
+            );
+            const cntRow = await db.getFirstAsync<{ cnt: number }>(
+              'SELECT COUNT(*) as cnt FROM pending_mutations'
+            );
+            return cntRow?.cnt || 0;
+          }
+        } catch {
+          // ignore corrupt JSON row
+        }
+      }
+    }
+
+    await db.runAsync(
+      `INSERT OR REPLACE INTO pending_mutations (id, op, payload_json, updated_at, created_seq)
+       VALUES (?, ?, ?, ?, ?)`,
+      [mut.id, mut.op, JSON.stringify(mut.payload), mut.updated_at, Date.now()]
+    );
+    const cntRow = await db.getFirstAsync<{ cnt: number }>(
+      'SELECT COUNT(*) as cnt FROM pending_mutations'
+    );
+    return cntRow?.cnt || 0;
+  });
 }
 
 export async function getPendingMutations(): Promise<PendingMutation[]> {
-  const db = await getDb();
-  const rows = await db.getAllAsync<any>(
-    'SELECT * FROM pending_mutations ORDER BY created_seq ASC'
-  );
-  return rows.map((r) => ({
-    id: r.id,
-    op: r.op,
-    payload: JSON.parse(r.payload_json),
-    updated_at: r.updated_at,
-  }));
+  return runSerializedWrite(async () => {
+    const db = await getDb();
+    const rows = await db.getAllAsync<any>(
+      'SELECT * FROM pending_mutations ORDER BY created_seq ASC'
+    );
+    return rows.map((r) => ({
+      id: r.id,
+      op: r.op,
+      payload: JSON.parse(r.payload_json),
+      updated_at: r.updated_at,
+    }));
+  });
 }
 
 export async function removePendingMutations(ids: string[]): Promise<void> {
   if (!ids.length) return;
+  return runSerializedWrite(async () => {
+    const db = await getDb();
+    const placeholders = ids.map(() => '?').join(',');
+    await db.runAsync(`DELETE FROM pending_mutations WHERE id IN (${placeholders})`, ids);
+  });
+}
+
+export async function getPendingCount(): Promise<number> {
   const db = await getDb();
-  const placeholders = ids.map(() => '?').join(',');
-  await db.runAsync(`DELETE FROM pending_mutations WHERE id IN (${placeholders})`, ids);
+  const row = await db.getFirstAsync<{ cnt: number }>(
+    'SELECT COUNT(*) as cnt FROM pending_mutations'
+  );
+  return row?.cnt || 0;
 }
 
 export async function applyDeltaSyncPayload(payload: {
@@ -357,147 +430,151 @@ export async function applyDeltaSyncPayload(payload: {
   folder_items: FolderItem[];
   tombstones: Array<{ entity_type: string; entity_id: number }>;
 }): Promise<void> {
-  const db = await getDb();
-  await db.withTransactionAsync(async () => {
-    if (payload.full_sync) {
-      if (payload.incognito_unlocked) {
-        await db.runAsync('DELETE FROM folder_items');
-        await db.runAsync('DELETE FROM library_logs');
-        await db.runAsync('DELETE FROM folders');
-        await db.runAsync('DELETE FROM media');
+  return runSerializedWrite(async () => {
+    const db = await getDb();
+    await db.withExclusiveTransactionAsync(async (txn) => {
+      if (payload.full_sync) {
+        if (payload.incognito_unlocked) {
+          await txn.runAsync('DELETE FROM folder_items');
+          await txn.runAsync('DELETE FROM library_logs');
+          await txn.runAsync('DELETE FROM folders');
+          await txn.runAsync('DELETE FROM media');
+        } else {
+          // Keep nothing stale in normal mode; clear negative temp IDs as well
+          await txn.runAsync('DELETE FROM folder_items WHERE folder_id IN (SELECT id FROM folders WHERE is_secret = 0) OR id < 0');
+          await txn.runAsync('DELETE FROM library_logs WHERE is_secret = 0 OR id < 0');
+          await txn.runAsync('DELETE FROM folders WHERE is_secret = 0 OR id < 0');
+        }
       } else {
-        // Keep nothing stale in normal mode; clear negative temp IDs as well
-        await db.runAsync('DELETE FROM folder_items WHERE folder_id IN (SELECT id FROM folders WHERE is_secret = 0) OR id < 0');
-        await db.runAsync('DELETE FROM library_logs WHERE is_secret = 0 OR id < 0');
-        await db.runAsync('DELETE FROM folders WHERE is_secret = 0 OR id < 0');
-      }
-    } else {
-      // Remove any temporary negative local IDs that have now been confirmed by server
-      await db.runAsync('DELETE FROM folder_items WHERE id < 0');
-      await db.runAsync('DELETE FROM library_logs WHERE id < 0');
-      await db.runAsync('DELETE FROM folders WHERE id < 0');
-      await db.runAsync('DELETE FROM media WHERE id < 0');
-    }
-
-    const mediaStmt = await db.prepareAsync(
-      `INSERT OR REPLACE INTO media
-        (id, external_id, media_type, media_title, media_description, media_image, media_release_date, media_rate, genre_json)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    );
-    const logUpsertStmt = await db.prepareAsync(
-      `INSERT OR REPLACE INTO library_logs
-        (id, media_id, personal_rate, status, rewatch_count, media_note, is_favorite, is_secret, date_added, updated_at, is_deleted)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`
-    );
-    const fiUpsertStmt = await db.prepareAsync(
-      `INSERT OR REPLACE INTO folder_items
-        (id, folder_id, library_log_id, added_at, updated_at, is_deleted)
-       VALUES (?, ?, ?, ?, ?, 0)`
-    );
-    try {
-      for (const m of payload.media || []) {
-        await mediaStmt.executeAsync([
-          m.id,
-          m.external_id,
-          m.media_type,
-          m.media_title,
-          m.media_description || '',
-          m.media_image || '',
-          m.media_release_date,
-          m.media_rate,
-          JSON.stringify(m.genre || []),
-        ]);
+        // Remove any temporary negative local IDs that have now been confirmed by server
+        await txn.runAsync('DELETE FROM folder_items WHERE id < 0');
+        await txn.runAsync('DELETE FROM library_logs WHERE id < 0');
+        await txn.runAsync('DELETE FROM folders WHERE id < 0');
+        await txn.runAsync('DELETE FROM media WHERE id < 0');
       }
 
-      for (const l of payload.logs || []) {
-        if (l.is_deleted) {
-          await db.runAsync('DELETE FROM folder_items WHERE library_log_id = ?', [l.id]);
-          await db.runAsync('DELETE FROM library_logs WHERE id = ?', [l.id]);
-        } else {
-          await logUpsertStmt.executeAsync([
-            l.id,
-            l.media_id,
-            l.personal_rate,
-            l.status,
-            l.rewatch_count || 0,
-            l.media_note || '',
-            l.is_favorite ? 1 : 0,
-            l.is_secret ? 1 : 0,
-            l.date_added,
-            l.updated_at,
+      const mediaStmt = await txn.prepareAsync(
+        `INSERT OR REPLACE INTO media
+          (id, external_id, media_type, media_title, media_description, media_image, media_release_date, media_rate, genre_json)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      );
+      const logUpsertStmt = await txn.prepareAsync(
+        `INSERT OR REPLACE INTO library_logs
+          (id, media_id, personal_rate, status, rewatch_count, media_note, is_favorite, is_secret, date_added, updated_at, is_deleted)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`
+      );
+      const fiUpsertStmt = await txn.prepareAsync(
+        `INSERT OR REPLACE INTO folder_items
+          (id, folder_id, library_log_id, added_at, updated_at, is_deleted)
+         VALUES (?, ?, ?, ?, ?, 0)`
+      );
+      try {
+        for (const m of payload.media || []) {
+          await mediaStmt.executeAsync([
+            m.id,
+            m.external_id,
+            m.media_type,
+            m.media_title,
+            m.media_description || '',
+            m.media_image || '',
+            m.media_release_date,
+            m.media_rate,
+            JSON.stringify(m.genre || []),
           ]);
         }
+
+        for (const l of payload.logs || []) {
+          if (l.is_deleted) {
+            await txn.runAsync('DELETE FROM folder_items WHERE library_log_id = ?', [l.id]);
+            await txn.runAsync('DELETE FROM library_logs WHERE id = ?', [l.id]);
+          } else {
+            await logUpsertStmt.executeAsync([
+              l.id,
+              l.media_id,
+              l.personal_rate,
+              l.status,
+              l.rewatch_count || 0,
+              l.media_note || '',
+              l.is_favorite ? 1 : 0,
+              l.is_secret ? 1 : 0,
+              l.date_added,
+              l.updated_at,
+            ]);
+          }
+        }
+
+        for (const f of payload.folders || []) {
+          if (f.is_deleted) {
+            await txn.runAsync('DELETE FROM folder_items WHERE folder_id = ?', [f.id]);
+            await txn.runAsync('DELETE FROM folders WHERE id = ?', [f.id]);
+          } else {
+            await txn.runAsync(
+              `INSERT OR REPLACE INTO folders
+                (id, name, description, visibility, share_token, is_secret, created_at, updated_at, is_deleted)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+              [
+                f.id,
+                f.name,
+                f.description || '',
+                f.visibility || 'private',
+                f.share_token || '',
+                f.is_secret ? 1 : 0,
+                f.created_at,
+                f.updated_at,
+              ]
+            );
+          }
+        }
+
+        for (const fi of payload.folder_items || []) {
+          if (fi.is_deleted) {
+            await txn.runAsync('DELETE FROM folder_items WHERE id = ?', [fi.id]);
+          } else {
+            await fiUpsertStmt.executeAsync([
+              fi.id,
+              fi.folder_id,
+              fi.library_log_id,
+              fi.added_at,
+              fi.updated_at,
+            ]);
+          }
+        }
+      } finally {
+        await mediaStmt.finalizeAsync();
+        await logUpsertStmt.finalizeAsync();
+        await fiUpsertStmt.finalizeAsync();
       }
 
-      for (const f of payload.folders || []) {
-        if (f.is_deleted) {
-          await db.runAsync('DELETE FROM folder_items WHERE folder_id = ?', [f.id]);
-          await db.runAsync('DELETE FROM folders WHERE id = ?', [f.id]);
-        } else {
-          await db.runAsync(
-            `INSERT OR REPLACE INTO folders
-              (id, name, description, visibility, share_token, is_secret, created_at, updated_at, is_deleted)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)`,
-            [
-              f.id,
-              f.name,
-              f.description || '',
-              f.visibility || 'private',
-              f.share_token || '',
-              f.is_secret ? 1 : 0,
-              f.created_at,
-              f.updated_at,
-            ]
-          );
+      for (const t of payload.tombstones || []) {
+        if (t.entity_type === 'log') {
+          await txn.runAsync('DELETE FROM folder_items WHERE library_log_id = ?', [t.entity_id]);
+          await txn.runAsync('DELETE FROM library_logs WHERE id = ?', [t.entity_id]);
+        } else if (t.entity_type === 'folder') {
+          await txn.runAsync('DELETE FROM folder_items WHERE folder_id = ?', [t.entity_id]);
+          await txn.runAsync('DELETE FROM folders WHERE id = ?', [t.entity_id]);
+        } else if (t.entity_type === 'folder_item') {
+          await txn.runAsync('DELETE FROM folder_items WHERE id = ?', [t.entity_id]);
         }
       }
 
-      for (const fi of payload.folder_items || []) {
-        if (fi.is_deleted) {
-          await db.runAsync('DELETE FROM folder_items WHERE id = ?', [fi.id]);
-        } else {
-          await fiUpsertStmt.executeAsync([
-            fi.id,
-            fi.folder_id,
-            fi.library_log_id,
-            fi.added_at,
-            fi.updated_at,
-          ]);
-        }
-      }
-    } finally {
-      await mediaStmt.finalizeAsync();
-      await logUpsertStmt.finalizeAsync();
-      await fiUpsertStmt.finalizeAsync();
-    }
-
-    for (const t of payload.tombstones || []) {
-      if (t.entity_type === 'log') {
-        await db.runAsync('DELETE FROM folder_items WHERE library_log_id = ?', [t.entity_id]);
-        await db.runAsync('DELETE FROM library_logs WHERE id = ?', [t.entity_id]);
-      } else if (t.entity_type === 'folder') {
-        await db.runAsync('DELETE FROM folder_items WHERE folder_id = ?', [t.entity_id]);
-        await db.runAsync('DELETE FROM folders WHERE id = ?', [t.entity_id]);
-      } else if (t.entity_type === 'folder_item') {
-        await db.runAsync('DELETE FROM folder_items WHERE id = ?', [t.entity_id]);
-      }
-    }
-
-    await db.runAsync('INSERT OR REPLACE INTO kv_store (key, value) VALUES (?, ?)', ['user', JSON.stringify(payload.user)]);
-    await db.runAsync('INSERT OR REPLACE INTO kv_store (key, value) VALUES (?, ?)', ['profile', JSON.stringify(payload.profile)]);
-    await db.runAsync('INSERT OR REPLACE INTO kv_store (key, value) VALUES (?, ?)', ['settings', JSON.stringify(payload.settings)]);
-    await db.runAsync('INSERT OR REPLACE INTO kv_store (key, value) VALUES (?, ?)', ['last_synced_at', JSON.stringify(payload.server_time)]);
+      await txn.runAsync('INSERT OR REPLACE INTO kv_store (key, value) VALUES (?, ?)', ['user', JSON.stringify(payload.user)]);
+      await txn.runAsync('INSERT OR REPLACE INTO kv_store (key, value) VALUES (?, ?)', ['profile', JSON.stringify(payload.profile)]);
+      await txn.runAsync('INSERT OR REPLACE INTO kv_store (key, value) VALUES (?, ?)', ['settings', JSON.stringify(payload.settings)]);
+      await txn.runAsync('INSERT OR REPLACE INTO kv_store (key, value) VALUES (?, ?)', ['last_synced_at', JSON.stringify(payload.server_time)]);
+    });
   });
 }
 
 export async function clearAllLocalData(): Promise<void> {
-  const db = await getDb();
-  await db.execAsync(`
-    DELETE FROM folder_items;
-    DELETE FROM library_logs;
-    DELETE FROM folders;
-    DELETE FROM media;
-    DELETE FROM pending_mutations;
-    DELETE FROM kv_store;
-  `);
+  return runSerializedWrite(async () => {
+    const db = await getDb();
+    await db.execAsync(`
+      DELETE FROM folder_items;
+      DELETE FROM library_logs;
+      DELETE FROM folders;
+      DELETE FROM media;
+      DELETE FROM pending_mutations;
+      DELETE FROM kv_store;
+    `);
+  });
 }
