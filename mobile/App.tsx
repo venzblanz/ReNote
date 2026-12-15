@@ -35,7 +35,14 @@ const Stack = createNativeStackNavigator();
 const navRef = createNavigationContainerRef<any>();
 
 const linking = {
-  prefixes: [Linking.createURL('/'), 'renote://', 'https://renote.app', 'https://www.renote.app'],
+  prefixes: [
+    Linking.createURL('/'),
+    'renote://',
+    'https://renote-efzp.onrender.com',
+    'https://renote-c16n.onrender.com',
+    'https://renote.app',
+    'https://www.renote.app',
+  ],
   config: {
     screens: {
       Home: '',
