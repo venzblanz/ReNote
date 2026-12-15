@@ -26,8 +26,6 @@ export function SettingsScreen({ navigation }: { navigation: any }) {
     profile,
     settings,
     incognitoUnlocked,
-    apiBaseUrl,
-    updateApiBaseUrl,
     syncStatus,
     lastSyncedAt,
     pendingCount,
@@ -48,7 +46,6 @@ export function SettingsScreen({ navigation }: { navigation: any }) {
   const [avatar, setAvatar] = useState(profile?.profile_image || AVAILABLE_AVATARS[0]);
   const [isPublic, setIsPublic] = useState(Boolean(profile?.is_public ?? true));
   const [emailNotif, setEmailNotif] = useState(Boolean(settings?.email_notification ?? true));
-  const [serverDraft, setServerDraft] = useState(apiBaseUrl);
 
   // Incognito PIN fields
   const [currentPin, setCurrentPin] = useState('');
@@ -305,36 +302,19 @@ export function SettingsScreen({ navigation }: { navigation: any }) {
         </View>
 
         {/* Local-First SQLite & Cloud Sync */}
-        <Text style={[styles.sectionHead, { color: theme.text }]}>Local-First Cloud Sync</Text>
+        <Text style={[styles.sectionHead, { color: theme.text }]}>Cloud Sync & Backup</Text>
         <View style={[styles.panel, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-          <Text style={styles.panelTitle}>SQLite First · Automatic Supabase Sync</Text>
+          <Text style={styles.panelTitle}>Automatic Cloud Sync</Text>
           <Text style={styles.panelSub}>
             State: {syncStatus.toUpperCase()} · Pending offline edits: {pendingCount}
             {lastSyncedAt ? `\nLast synced: ${new Date(lastSyncedAt).toLocaleString()}` : ''}
           </Text>
-          <Text style={styles.label}>CLOUD SERVER URL</Text>
-          <TextInput
-            value={serverDraft}
-            onChangeText={setServerDraft}
-            autoCapitalize="none"
-            autoCorrect={false}
-            style={styles.innerInput}
-          />
           <View style={styles.rowBtns}>
             <Pressable
               style={[styles.btnPrimary, { backgroundColor: theme.accent }]}
               onPress={() => syncNow({ silent: false })}
             >
               <Text style={styles.btnPrimaryText}>Sync Now</Text>
-            </Pressable>
-            <Pressable
-              style={styles.btnSecondary}
-              onPress={async () => {
-                await updateApiBaseUrl(serverDraft);
-                showToast('Server URL saved', 'success');
-              }}
-            >
-              <Text style={styles.btnSecondaryText}>Save URL</Text>
             </Pressable>
           </View>
         </View>

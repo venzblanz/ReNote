@@ -40,6 +40,10 @@ export async function setAuthToken(token: string | null): Promise<void> {
 }
 
 export async function getApiBaseUrl(): Promise<string> {
+  if (!__DEV__) return DEFAULT_API_BASE_URL;
+  if (process.env.EXPO_PUBLIC_API_URL) {
+    return normalizeBaseUrl(process.env.EXPO_PUBLIC_API_URL);
+  }
   try {
     const saved = await SecureStore.getItemAsync(KEY_API_BASE_URL);
     return normalizeBaseUrl(saved || DEFAULT_API_BASE_URL);

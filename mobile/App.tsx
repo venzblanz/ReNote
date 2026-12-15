@@ -1,8 +1,9 @@
-import React, { useRef, useState } from 'react';
-import { ActivityIndicator, StatusBar, StyleSheet, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, AppState, StatusBar, StyleSheet, View } from 'react-native';
 import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import * as Linking from 'expo-linking';
+import * as Updates from 'expo-updates';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useFonts, Outfit_700Bold, Outfit_800ExtraBold } from '@expo-google-fonts/outfit';
 import {
@@ -163,6 +164,37 @@ export default function App() {
     PlusJakartaSans_600SemiBold,
     PlusJakartaSans_700Bold,
   });
+
+  useEffect(() => {
+    if (__DEV__ || !Updates.isEnabled) return;
+    let prompting = false;
+    const checkOta = async () => {
+      try {
+        const res = await Updates.checkForUpdateAsync();
+        if (res.isAvailable) {
+          await Updates.fetchUpdateAsync();
+          if (!prompting) {
+            prompting = true;
+            Alert.alert(
+              'Update Ready',
+              'A new ReNote update has been downloaded. Restart now to apply it?',
+              [
+                { text: 'Later', style: 'cancel', onPress: () => { prompting = false; } },
+                { text: 'Restart Now', onPress: () => { Updates.reloadAsync().catch(() => {}); } },
+              ]
+            );
+          }
+        }
+      } catch {
+        // Offline or dev runtime — ignore cleanly
+      }
+    };
+    checkOta();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') checkOta();
+    });
+    return () => sub.remove();
+  }, []);
 
   if (!fontsLoaded) {
     return (

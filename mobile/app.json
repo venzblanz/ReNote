@@ -2,7 +2,15 @@
   "expo": {
     "name": "renote",
     "slug": "renote",
-    "version": "3.0.0",
+    "version": "3.0.1",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/98eb4be2-9c3e-4a9f-aa72-e7c0e1e70b53",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 3000
+    },
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -22,7 +30,7 @@
     },
     "android": {
       "package": "com.renote.app",
-      "versionCode": 1,
+      "versionCode": 2,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#09090D"
@@ -67,7 +75,11 @@
       ]
     ],
     "extra": {
-      "defaultApiBaseUrl": "https://renote-efzp.onrender.com"
-    }
+      "defaultApiBaseUrl": "https://renote-efzp.onrender.com",
+      "eas": {
+        "projectId": "98eb4be2-9c3e-4a9f-aa72-e7c0e1e70b53"
+      }
+    },
+    "owner": "venzblanz"
   }
 }
