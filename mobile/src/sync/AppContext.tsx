@@ -8,6 +8,7 @@ import {
   deleteFolderLocal,
   deleteLogLocal,
   enqueueMutation,
+  getPendingCount,
   getPendingMutations,
   initDatabase,
   loadLocalSnapshot,
@@ -224,9 +225,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         clearTimeout(wakeTimer);
         setSyncStatus('syncing');
 
-        // Remove processed mutations (ok or skipped_stale)
-        const doneIds = (resp.mutation_results || [])
-          .filter((r: any) => r && (r.status === 'ok' || r.status === 'skipped_stale'))
+        // Remove processed mutations (ok, skipped_stale, or permanent non-lock server rejections)
+        const results = Array.isArray(resp.mutation_results) ? resp.mutation_results : [];
+        const doneIds = results
+          .filter(
+            (r: any) =>
+              r &&
+              (r.status === 'ok' ||
+                r.status === 'skipped_stale' ||
+                (r.status === 'error' && r.error !== 'Incognito mode locked'))
+          )
           .map((r: any) => r.id)
           .filter(Boolean);
         await removePendingMutations(doneIds);
@@ -235,6 +243,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setIncognitoUnlocked(Boolean(resp.incognito_unlocked));
         await hydrateFromSQLite();
         setSyncStatus('idle');
+        if (!opts.silent) {
+          showToast('Synced with cloud', 'success');
+        }
         return true;
       } catch (err: any) {
         if (err instanceof ApiError && err.status === 401) {
@@ -254,8 +265,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           return false;
         }
         setSyncStatus('offline');
+        getPendingCount().then((c) => setPendingCount(c)).catch(() => {});
         if (!opts.silent) {
-          showToast('Offline mode — saved locally and will sync when server responds.', 'info');
+          const detail =
+            err instanceof ApiError && err.status > 0
+              ? `Sync error (${err.status}): ${err.message}`
+              : err?.message || 'Unable to reach cloud server — saved locally.';
+          showToast(detail, 'error');
         }
         return false;
       } finally {
@@ -579,7 +595,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           op: 'upsert_log',
           updated_at: nowIso,
           payload: { log_id: logId, ...patch },
-        }),
+        }).then((cnt) => setPendingCount(cnt)),
       ];
       if (favFolder) {
         if (updated.is_favorite && newFavItem) {
