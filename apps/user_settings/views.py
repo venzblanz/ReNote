@@ -109,6 +109,7 @@ def settings_view(request):
         'settings_obj': settings_obj,
         'profile': profile,
         'is_offline_client': can_cloud_sync,
+        'active_db_mode': getattr(settings, 'ACTIVE_DB_MODE', 'sqlite'),
     })
 
 @login_required
